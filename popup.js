@@ -61,12 +61,23 @@ function parseColumnDefs(raw) {
         const directive = line.slice(atIdx + 2).trim();
         return { name, directive, values: null, matchMode: false };
       }
-      // || keyword scan
+      // || keyword scan with alias groups
       const doublePipe = line.indexOf('||');
       if (doublePipe !== -1) {
         const name = line.slice(0, doublePipe).trim();
-        const values = line.slice(doublePipe + 2).split(',').map(v => v.trim()).filter(Boolean);
-        return { name, values, matchMode: true, directive: null };
+        const groups = line.slice(doublePipe + 2).split(',').map(entry => {
+          entry = entry.trim();
+          if (!entry) return null;
+          const arrowIdx = entry.indexOf('>');
+          if (arrowIdx !== -1) {
+            const patterns = entry.slice(0, arrowIdx).split('/').map(p => p.trim()).filter(Boolean);
+            const output = entry.slice(arrowIdx + 1).trim();
+            return patterns.length && output ? { patterns, output } : null;
+          }
+          const patterns = entry.split('/').map(p => p.trim()).filter(Boolean);
+          return patterns.length ? { patterns, output: patterns[0] } : null;
+        }).filter(Boolean);
+        return { name, groups, matchMode: true, directive: null };
       }
       // | LLM with allowed values
       const pipe = line.indexOf('|');

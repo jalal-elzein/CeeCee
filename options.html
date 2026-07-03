@@ -178,12 +178,15 @@
           Spreadsheet Columns
           <span class="label-hint">one per line, in order</span>
         </label>
-        <textarea id="columns" rows="9" placeholder="Company&#10;Job Title&#10;Location&#10;Salary&#10;Technologies || Python, JavaScript, TypeScript, React, Node.js, AWS, GCP, Docker&#10;Seniority | Junior, Mid, Senior, Lead, Principal&#10;Date Applied&#10;Status | Bookmarked, Applied, Interviewing, Offer, Rejected&#10;Notes" style="width:100%;padding:10px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:13px;font-family:monospace;resize:vertical;color:#1d2226;transition:border-color 0.15s"></textarea>
+        <textarea id="columns" rows="9" placeholder="Company&#10;Job Title&#10;Location&#10;Salary&#10;Technologies || Python, TypeScript, Go/Golang, LangChain/LlamaIndex > LLM Frameworks, Weaviate/Pinecone/Qdrant > Vector DBs, AWS/GCP/Azure > Cloud&#10;Seniority | Junior, Mid, Senior, Lead, Principal&#10;Date Applied&#10;Status | Bookmarked, Applied, Interviewing, Offer, Rejected&#10;Notes" style="width:100%;padding:10px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:13px;font-family:monospace;resize:vertical;color:#1d2226;transition:border-color 0.15s"></textarea>
         <div class="input-desc">
           One column per line. Four modes:<br>
           <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">Column</code> — AI fills freely<br>
           <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">Column | A, B, C</code> — AI picks from list<br>
-          <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">Column || A, B, C</code> — keyword scan (bypasses AI, finds all matches in full page text)<br>
+          <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">Column || A, B/Balias, C/D/E &gt; Label</code> — keyword scan (bypasses AI):<br>
+          &nbsp;&nbsp;• <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">Python</code> — match &amp; output as-is<br>
+          &nbsp;&nbsp;• <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">Go/Golang</code> — match either, output the first (<code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">Go</code>)<br>
+          &nbsp;&nbsp;• <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">Weaviate/Pinecone/Qdrant &gt; Vector DBs</code> — match any, output <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">Vector DBs</code><br>
           <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">Column @url</code> — extracts the job listing URL directly from the page
         </div>
       </div>

@@ -77,11 +77,16 @@ ${colLines}`;
   return prompt;
 }
 
-function matchKeywords(content, keywords) {
-  return keywords.filter(kw => {
-    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp('(^|\\W)' + escaped + '(\\W|$)', 'i').test(content);
-  }).join(', ');
+function matchKeywords(content, groups) {
+  const matched = [];
+  for (const { patterns, output } of groups) {
+    const hit = patterns.some(kw => {
+      const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp('(^|\\W)' + escaped + '(\\W|$)', 'i').test(content);
+    });
+    if (hit && !matched.includes(output)) matched.push(output);
+  }
+  return matched.join(', ');
 }
 
 async function callGroq(content, apiKey, model, columnDefs, jobText, jobUrl) {
@@ -124,9 +129,9 @@ async function callGroq(content, apiKey, model, columnDefs, jobText, jobUrl) {
   if (columnDefs) {
     if (!data._row) data._row = {};
     const scanTarget = jobText || content;
-    for (const { name, values, matchMode, directive } of columnDefs) {
-      if (matchMode && values && values.length) {
-        data._row[name] = matchKeywords(scanTarget, values);
+    for (const { name, groups, matchMode, directive } of columnDefs) {
+      if (matchMode && groups && groups.length) {
+        data._row[name] = matchKeywords(scanTarget, groups);
       } else if (directive === 'url') {
         data._row[name] = jobUrl || '';
       }
