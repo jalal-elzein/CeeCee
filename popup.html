@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JobExtractor</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="header">
+    <div class="header-title">
+      <span class="header-icon">💼</span>
+      <span>JobExtractor</span>
+    </div>
+    <button class="settings-btn" id="settingsBtn" title="Settings">⚙️</button>
+  </div>
+
+  <!-- State: No API Key -->
+  <div class="state" id="stateNoKey">
+    <div class="empty-state">
+      <div class="empty-icon">🔑</div>
+      <p>Set your Claude API key to get started</p>
+      <button class="btn btn-primary" id="openOptionsBtn">Open Settings</button>
+    </div>
+  </div>
+
+  <!-- State: Wrong Page -->
+  <div class="state" id="stateWrongPage" style="display:none">
+    <div class="empty-state">
+      <div class="empty-icon">📄</div>
+      <p>Navigate to a LinkedIn job listing to extract information</p>
+      <p class="hint">URL should contain <code>linkedin.com/jobs/</code></p>
+    </div>
+  </div>
+
+  <!-- State: Ready -->
+  <div class="state" id="stateReady" style="display:none">
+    <div class="ready-state">
+      <p>Ready to extract job information from this page</p>
+      <button class="btn btn-primary btn-large" id="extractBtn">
+        ✨ Extract Job Info
+      </button>
+    </div>
+  </div>
+
+  <!-- State: Loading -->
+  <div class="state" id="stateLoading" style="display:none">
+    <div class="loading-state">
+      <div class="spinner"></div>
+      <p>Analyzing job listing...</p>
+    </div>
+  </div>
+
+  <!-- State: Error -->
+  <div class="state" id="stateError" style="display:none">
+    <div class="error-state">
+      <div class="error-icon">⚠️</div>
+      <p id="errorMessage">Something went wrong</p>
+      <button class="btn btn-secondary" id="retryBtn">Try Again</button>
+    </div>
+  </div>
+
+  <!-- State: Results -->
+  <div class="state" id="stateResults" style="display:none">
+    <div class="results">
+
+      <div class="job-header">
+        <div class="job-title" id="resTitle"></div>
+        <div class="job-company" id="resCompany"></div>
+        <div class="job-meta">
+          <span class="badge badge-location" id="resLocation"></span>
+          <span class="badge badge-type" id="resType"></span>
+          <span class="badge badge-level" id="resLevel"></span>
+        </div>
+        <div class="salary" id="resSalary"></div>
+      </div>
+
+      <div class="section" id="sectionCompanyInfo" style="display:none">
+        <div class="section-title">Company</div>
+        <div class="info-rows" id="resCompanyInfo"></div>
+      </div>
+
+      <div class="section" id="sectionPositionInfo" style="display:none">
+        <div class="section-title">Position</div>
+        <div class="info-rows" id="resPosInfo"></div>
+      </div>
+
+      <div class="section" id="sectionSummary">
+        <div class="section-title">Role Summary</div>
+        <ul class="bullet-list" id="resSummary"></ul>
+      </div>
+
+      <div class="section" id="sectionRowTags" style="display:none">
+        <div class="section-title">Technologies &amp; Skills</div>
+        <div id="resRowTags"></div>
+      </div>
+
+      <div class="section" id="sectionBenefits" style="display:none">
+        <div class="section-title">Compensation &amp; Benefits</div>
+        <div id="resBenefits"></div>
+      </div>
+
+      <div class="results-actions">
+        <button class="btn btn-primary btn-sm" id="copyRowBtn">📋 Copy as Row</button>
+        <button class="btn btn-secondary btn-sm" id="copyJsonBtn">{ } JSON</button>
+        <button class="btn btn-secondary btn-sm" id="reExtractBtn">🔄 Re-extract</button>
+      </div>
+      <div class="cache-notice" id="cacheNotice" style="display:none">
+        Cached &middot; <span id="cacheAge"></span> &nbsp;&middot;&nbsp; Re-extract to refresh
+      </div>
+      <div class="no-columns-notice" id="noColumnsNotice" style="display:none">
+        <a id="noColumnsLink" href="#">⚙️ Set up spreadsheet columns to enable row copy</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

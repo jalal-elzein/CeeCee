@@ -1,0 +1,39 @@
+{
+  "manifest_version": 2,
+  "name": "JobExtractor",
+  "description": "Extract structured job information from LinkedIn using Claude AI",
+  "version": "1.0.0",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "*://www.linkedin.com/*",
+    "*://api.groq.com/*"
+  ],
+  "browser_action": {
+    "default_popup": "popup.html",
+    "default_title": "JobExtractor",
+    "default_icon": {
+      "48": "icons/icon.svg",
+      "96": "icons/icon.svg"
+    }
+  },
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": false
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://www.linkedin.com/jobs/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}
