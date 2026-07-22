@@ -227,6 +227,18 @@
       </div>
 
       <div class="form-group">
+        <label for="profileClearances">My Clearances</label>
+        <textarea id="profileClearances" rows="2" placeholder="SC, DV, NATO Secret, ..." style="width:100%;padding:10px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:13px;font-family:monospace;resize:vertical;color:#1d2226;transition:border-color 0.15s"></textarea>
+        <div class="input-desc">Comma-separated. Use the same names the listing would use. Carries heavy weight in the overall match score.</div>
+      </div>
+
+      <div class="form-group">
+        <label for="profileCertifications">My Certifications</label>
+        <textarea id="profileCertifications" rows="2" placeholder="AWS Solutions Architect, CKA, GCP Professional, ..." style="width:100%;padding:10px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:13px;font-family:monospace;resize:vertical;color:#1d2226;transition:border-color 0.15s"></textarea>
+        <div class="input-desc">Comma-separated. Carries heavy weight in the overall match score.</div>
+      </div>
+
+      <div class="form-group">
         <label for="profileAbilities">What I can do</label>
         <textarea id="profileAbilities" rows="5" placeholder="Describe your experience and capabilities in free text. The AI will compare this against the role summary.&#10;e.g. Build and deploy ML models end-to-end to production&#10;Design RAG pipelines with retrieval evaluation&#10;Fine-tune open-source LLMs on domain-specific data" style="width:100%;padding:10px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:13px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;resize:vertical;color:#1d2226;transition:border-color 0.15s"></textarea>
         <div class="input-desc">Assessed by the AI against the extracted role summary. Returns a 0–10 fit score.</div>

@@ -376,6 +376,16 @@ body {
   gap: 8px;
 }
 
+.info-row-wrap {
+  align-items: flex-start;
+}
+
+.info-row-wrap .info-row-value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .info-row-label {
   font-size: 11px;
   color: #888;

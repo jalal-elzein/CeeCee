@@ -262,6 +262,26 @@ function renderResults(data, columnDefs, profile) {
       return ` <span style="font-size:11px;color:${color};font-weight:600">${meets ? '✓' : '✗'} you: ${profile.education}</span>`;
     };
 
+    const reqPills = (items, profileList) => {
+      if (!items?.length) return '';
+      const mySet = new Set(parseProfileList(profileList || '').map(s => s.toLowerCase()));
+      const hasProfile = !!profileList;
+      return items.map(item => {
+        if (!hasProfile) return `<span class="info-badge badge-neutral">${escHtml(item)}</span>`;
+        const has = mySet.has(item.toLowerCase().trim());
+        return `<span class="info-badge" style="background:${has ? '#e8f5e9' : '#fdecea'};color:${has ? '#057642' : '#b71c1c'}">${escHtml(item)} ${has ? '✓' : '✗'}</span>`;
+      }).join(' ');
+    };
+
+    const clearancePills = reqPills(pi.clearances, profile?.clearances);
+    const certPills = reqPills(pi.certifications, profile?.certifications);
+    const clearancesHtml = clearancePills
+      ? `<div class="info-row info-row-wrap"><span class="info-row-label">Clearances</span><span class="info-row-value">${clearancePills}</span></div>`
+      : '';
+    const certificationsHtml = certPills
+      ? `<div class="info-row info-row-wrap"><span class="info-row-label">Certifications</span><span class="info-row-value">${certPills}</span></div>`
+      : '';
+
     const minEduHtml = pi.minEducation
       ? `<div class="info-row"><span class="info-row-label">Min. Education</span><span class="info-row-value">${eduBadge(pi.minEducation)}${eduCompare(pi.minEducation, 'min')}</span></div>`
       : '';
@@ -281,6 +301,8 @@ function renderResults(data, columnDefs, profile) {
     }
 
     posInfoEl.innerHTML = `
+      ${clearancesHtml}
+      ${certificationsHtml}
       ${minEduHtml}
       ${prefEduHtml}
       ${yearsHtml}
@@ -360,6 +382,10 @@ function renderResults(data, columnDefs, profile) {
   document.getElementById('noColumnsNotice').style.display = hasColumns ? 'none' : '';
 }
 
+function parseProfileList(str) {
+  return (str || '').split(/[\n,]/).map(s => s.trim()).filter(Boolean);
+}
+
 function renderMatchScores(scores) {
   const section = document.getElementById('sectionMatchScore');
   if (!scores || !Object.keys(scores).length) { section.style.display = 'none'; return; }
@@ -377,10 +403,12 @@ function renderMatchScores(scores) {
   };
 
   let html = '';
-  if (scores.education != null)    html += bar('Education', scores.education, scores.education === 1 ? 'Meets min.' : 'Below min.');
-  if (scores.abilities != null)    html += bar('Abilities', scores.abilities / 10, `${scores.abilities} / 10`);
-  if (scores.technologies)         html += bar('Technologies', scores.technologies.score, `${scores.technologies.matched} / ${scores.technologies.total}`);
-  if (scores.skills)               html += bar('Skills', scores.skills.score, `${scores.skills.matched} / ${scores.skills.total}`);
+  if (scores.clearances)           html += bar('Clearances',     scores.clearances.score,     `${scores.clearances.matched} / ${scores.clearances.total}`);
+  if (scores.education != null)    html += bar('Education',      scores.education,              scores.education === 1 ? 'Meets min.' : 'Below min.');
+  if (scores.certifications)       html += bar('Certifications', scores.certifications.score,  `${scores.certifications.matched} / ${scores.certifications.total}`);
+  if (scores.abilities != null)    html += bar('Abilities',      scores.abilities / 10,         `${scores.abilities} / 10`);
+  if (scores.technologies)         html += bar('Technologies',   scores.technologies.score,    `${scores.technologies.matched} / ${scores.technologies.total}`);
+  if (scores.skills)               html += bar('Skills',         scores.skills.score,           `${scores.skills.matched} / ${scores.skills.total}`);
 
   if (scores.overall != null) {
     const pct = Math.round(scores.overall * 100);

@@ -21,7 +21,9 @@ Return ONLY a valid JSON object with exactly these fields:
     "yearsRequired": "3-5 years",
     "minYearsRequired": 3,
     "minEducation": "BSc",
-    "preferredEducation": "MSc"
+    "preferredEducation": "MSc",
+    "clearances": [],
+    "certifications": []
   },
   "benefits": {
     "medicalInsurance": true,
@@ -39,6 +41,8 @@ Field definitions:
 - companyInfo.industry: the industry or sector the actual employer operates in (not the recruiter's industry). null if unclear.
 - companyInfo.summary: one sentence describing what the company does, inferred from the listing. null if nothing is mentioned.
 - companyInfo.companyNature: "IT Services" if the company primarily sells IT services or consulting to other businesses. "Own Product/Platform" if the company builds and operates its own software product or platform. "Mix" if both apply. "Unclear" if not determinable.
+- positionInfo.clearances: array of security clearances explicitly required or mentioned (e.g. ["SC", "DV", "NATO Secret"]). Empty array if none.
+- positionInfo.certifications: array of certifications required or preferred (e.g. ["AWS Solutions Architect", "CKA", "PMP"]). Empty array if none.
 - positionInfo.minEducation: minimum education level required — "BSc", "MSc", "PhD", or null if not specified.
 - positionInfo.preferredEducation: preferred education level — "BSc", "MSc", "PhD", or null if not specified or same as minimum.
 - positionInfo.yearsRequired: descriptive string of experience required (e.g. "3-5 years", "minimum 2 years", "5+ years"), or null if not specified.
@@ -205,12 +209,28 @@ async function callGroq(content, apiKey, model, columnDefs, jobText, jobUrl, pro
       matchScores.education = myLevel >= EDU_ORDER[minEdu] ? 1.0 : 0.0;
     }
 
+    // Clearances score
+    const jobClearances = data.positionInfo?.clearances || [];
+    if (jobClearances.length && profile.clearances?.trim()) {
+      const result = computeMatchScore(parseProfileList(profile.clearances), jobClearances);
+      matchScores.clearances = result;
+    }
+
+    // Certifications score
+    const jobCerts = data.positionInfo?.certifications || [];
+    if (jobCerts.length && profile.certifications?.trim()) {
+      const result = computeMatchScore(parseProfileList(profile.certifications), jobCerts);
+      matchScores.certifications = result;
+    }
+
     // Overall: weighted average of available scores (normalised to 0–1)
     const weights = [
-      { key: 'education',    w: 0.35, val: matchScores.education  ?? null },
-      { key: 'abilities',    w: 0.30, val: matchScores.abilities != null ? matchScores.abilities / 10 : null },
-      { key: 'technologies', w: 0.20, val: matchScores.technologies?.score ?? null },
-      { key: 'skills',       w: 0.15, val: matchScores.skills?.score ?? null },
+      { key: 'clearances',     w: 0.25, val: matchScores.clearances?.score     ?? null },
+      { key: 'education',      w: 0.20, val: matchScores.education              ?? null },
+      { key: 'certifications', w: 0.20, val: matchScores.certifications?.score  ?? null },
+      { key: 'abilities',      w: 0.20, val: matchScores.abilities != null ? matchScores.abilities / 10 : null },
+      { key: 'technologies',   w: 0.10, val: matchScores.technologies?.score    ?? null },
+      { key: 'skills',         w: 0.05, val: matchScores.skills?.score          ?? null },
     ].filter(e => e.val !== null);
 
     if (weights.length) {
