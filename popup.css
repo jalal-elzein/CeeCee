@@ -262,6 +262,11 @@ body {
   color: #1b5e20;
 }
 
+.skill-tag-missing {
+  background: #fdecea;
+  color: #b71c1c;
+}
+
 /* Actions */
 .results-actions {
   background: white;

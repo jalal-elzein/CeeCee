@@ -364,12 +364,27 @@ function renderResults(data, columnDefs, profile) {
       const raw = data._row?.[name] || '';
       const tags = raw.split(',').map(v => v.trim()).filter(Boolean);
       if (!tags.length) return;
+
+      // Find the corresponding profile list for this column
+      const colKey = name.toLowerCase();
+      const profileRaw = colKey.includes('tech') ? profile?.technologies
+                       : colKey.includes('skill') ? profile?.skills
+                       : null;
+      const profileSet = profileRaw
+        ? new Set(parseProfileList(profileRaw).map(s => s.toLowerCase()))
+        : null;
+
       const group = document.createElement('div');
       group.className = 'skills-group';
       group.innerHTML = `
         <div class="skills-label">${escHtml(name)}</div>
         <div class="skills-tags">
-          ${tags.map(t => `<span class="skill-tag skill-tag-scan">${escHtml(t)}</span>`).join('')}
+          ${tags.map(t => {
+            const cls = profileSet
+              ? (profileSet.has(t.toLowerCase()) ? 'skill-tag-scan' : 'skill-tag-missing')
+              : 'skill-tag-scan';
+            return `<span class="skill-tag ${cls}">${escHtml(t)}</span>`;
+          }).join('')}
         </div>`;
       rowTagsEl.appendChild(group);
     });
