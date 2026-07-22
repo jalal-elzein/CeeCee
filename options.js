@@ -1,8 +1,12 @@
 async function loadSettings() {
-  const { apiKey, model, columns } = await browser.storage.local.get(['apiKey', 'model', 'columns']);
+  const { apiKey, model, columns, profile } = await browser.storage.local.get(['apiKey', 'model', 'columns', 'profile']);
   if (apiKey) document.getElementById('apiKey').value = apiKey;
   if (model) document.getElementById('model').value = model;
   if (columns) document.getElementById('columns').value = columns;
+  if (profile?.years != null) document.getElementById('profileYears').value = profile.years;
+  if (profile?.abilities)     document.getElementById('profileAbilities').value = profile.abilities;
+  if (profile?.technologies)  document.getElementById('profileTechnologies').value = profile.technologies;
+  if (profile?.skills)        document.getElementById('profileSkills').value = profile.skills;
 }
 
 function showToast(message, type) {
@@ -28,7 +32,14 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
   }
 
   const columns = document.getElementById('columns').value.trim();
-  await browser.storage.local.set({ apiKey, model, columns });
+  const yearsRaw = document.getElementById('profileYears').value;
+  const profile = {
+    years:        yearsRaw !== '' ? Number(yearsRaw) : null,
+    abilities:    document.getElementById('profileAbilities').value.trim(),
+    technologies: document.getElementById('profileTechnologies').value.trim(),
+    skills:       document.getElementById('profileSkills').value.trim(),
+  };
+  await browser.storage.local.set({ apiKey, model, columns, profile });
   showToast('Settings saved!', 'success');
 });
 

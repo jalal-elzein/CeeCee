@@ -45,7 +45,7 @@ async function pruneCache() {
 }
 
 async function getSettings() {
-  return browser.storage.local.get(['apiKey', 'model', 'columns']);
+  return browser.storage.local.get(['apiKey', 'model', 'columns', 'profile']);
 }
 
 function parseColumnDefs(raw) {
@@ -107,7 +107,7 @@ function showState(id) {
 async function init() {
   pruneCache();
 
-  const { apiKey } = await getSettings();
+  const { apiKey, columns: rawColumns, profile } = await getSettings();
   if (!apiKey) {
     showState('stateNoKey');
     return;
@@ -119,14 +119,12 @@ async function init() {
     return;
   }
 
-  // Show cached results immediately if available
   const jobId = getJobId(tab.url);
   const cached = await getCached(jobId);
   if (cached) {
-    const { columns: rawColumns } = await getSettings();
     const columnDefs = parseColumnDefs(rawColumns);
     lastExtractedData = cached.data;
-    renderResults(cached.data, columnDefs);
+    renderResults(cached.data, columnDefs, profile);
     showCacheNotice(Date.now() - cached.timestamp);
     showState('stateResults');
     return;
@@ -139,7 +137,7 @@ async function extract(forceRefresh = false) {
   showState('stateLoading');
 
   try {
-    const { apiKey, model, columns: rawColumns } = await getSettings();
+    const { apiKey, model, columns: rawColumns, profile } = await getSettings();
     if (!apiKey) throw new Error('API key not configured');
 
     const columnDefs = parseColumnDefs(rawColumns);
@@ -173,13 +171,14 @@ async function extract(forceRefresh = false) {
       columnDefs,
       jobText,
       jobUrl,
+      profile,
     });
 
     if (!response.success) throw new Error(response.error);
 
     lastExtractedData = response.data;
     await setCached(jobId, response.data);
-    renderResults(response.data, columnDefs);
+    renderResults(response.data, columnDefs, profile);
     hideCacheNotice();
     showState('stateResults');
 
@@ -189,7 +188,7 @@ async function extract(forceRefresh = false) {
   }
 }
 
-function renderResults(data, columnDefs) {
+function renderResults(data, columnDefs, profile) {
   document.getElementById('resTitle').textContent = data.title || '—';
   document.getElementById('resCompany').textContent = data.company || '—';
 
@@ -209,6 +208,9 @@ function renderResults(data, columnDefs) {
   salaryEl.textContent = data.salary || '';
   salaryEl.style.display = data.salary ? '' : 'none';
 
+  // Match Score
+  renderMatchScores(data.matchScores);
+
   // Company Info
   const ci = data.companyInfo;
   const companyInfoEl = document.getElementById('resCompanyInfo');
@@ -226,6 +228,7 @@ function renderResults(data, columnDefs) {
     }[ci.companyNature] || '<span class="info-badge badge-neutral">Unclear</span>';
 
     companyInfoEl.innerHTML = `
+      ${ci.summary ? `<p class="company-summary">${escHtml(ci.summary)}</p>` : ''}
       <div class="info-row"><span class="info-row-label">Type</span><span class="info-row-value">${recruiterBadge}</span></div>
       ${ci.industry ? `<div class="info-row"><span class="info-row-label">Industry</span><span class="info-row-value">${escHtml(ci.industry)}</span></div>` : ''}
       <div class="info-row"><span class="info-row-label">Nature</span><span class="info-row-value">${natureBadge}</span></div>`;
@@ -250,7 +253,19 @@ function renderResults(data, columnDefs) {
       'Mix':       '<span class="info-badge badge-neutral">Applied + Research</span>',
     }[pi.appliedVsResearch] || '<span class="info-badge badge-neutral">Unclear</span>';
 
+    let yearsHtml = '';
+    if (pi.yearsRequired) {
+      let yearsValue = `<span class="info-row-value">${escHtml(pi.yearsRequired)}</span>`;
+      if (profile?.years != null && pi.minYearsRequired != null) {
+        const meets = profile.years >= pi.minYearsRequired;
+        const color = meets ? '#057642' : '#b71c1c';
+        yearsValue += ` <span style="font-size:11px;color:${color};font-weight:600">${meets ? '✓' : '✗'} you: ${profile.years} yr</span>`;
+      }
+      yearsHtml = `<div class="info-row"><span class="info-row-label">Experience</span>${yearsValue}</div>`;
+    }
+
     posInfoEl.innerHTML = `
+      ${yearsHtml}
       <div class="info-row"><span class="info-row-label">Focus</span><span class="info-row-value">${aiMLBadge}</span></div>
       <div class="info-row"><span class="info-row-label">Nature</span><span class="info-row-value">${appResBadge}</span></div>`;
     document.getElementById('sectionPositionInfo').style.display = '';
@@ -289,6 +304,7 @@ function renderResults(data, columnDefs) {
     benefitsEl.innerHTML = `
       <div class="benefit-rows">
         ${bRow('Medical Insurance', b.medicalInsurance)}
+        ${bRow('Visa Sponsorship', b.visaSponsorship)}
         ${bRow('Holidays', b.holidays)}
         ${bRow('Pension', b.pension)}
         ${bRow('Personal Growth', b.personalGrowth)}
@@ -324,6 +340,40 @@ function renderResults(data, columnDefs) {
   const hasColumns = columnDefs && columnDefs.length > 0;
   document.getElementById('copyRowBtn').style.display = hasColumns ? '' : 'none';
   document.getElementById('noColumnsNotice').style.display = hasColumns ? 'none' : '';
+}
+
+function renderMatchScores(scores) {
+  const section = document.getElementById('sectionMatchScore');
+  if (!scores || !Object.keys(scores).length) { section.style.display = 'none'; return; }
+
+  const scoreColor = v => v >= 0.7 ? '#057642' : v >= 0.4 ? '#c37d16' : '#767676';
+
+  const bar = (label, v, detail) => {
+    const pct = Math.round(v * 100);
+    const color = scoreColor(v);
+    return `<div class="score-row">
+      <span class="score-label">${escHtml(label)}</span>
+      <div class="score-bar-wrap"><div class="score-bar" style="width:${pct}%;background:${color}"></div></div>
+      <span class="score-value" style="color:${color}">${escHtml(detail)}</span>
+    </div>`;
+  };
+
+  let html = '';
+  if (scores.abilities != null)    html += bar('Abilities', scores.abilities / 10, `${scores.abilities} / 10`);
+  if (scores.technologies)         html += bar('Technologies', scores.technologies.score, `${scores.technologies.matched} / ${scores.technologies.total}`);
+  if (scores.skills)               html += bar('Skills', scores.skills.score, `${scores.skills.matched} / ${scores.skills.total}`);
+
+  if (scores.overall != null) {
+    const pct = Math.round(scores.overall * 100);
+    const color = scoreColor(scores.overall);
+    html += `<div class="score-overall">
+      <span class="score-overall-label">Overall</span>
+      <span class="score-overall-value" style="color:${color}">${pct}%</span>
+    </div>`;
+  }
+
+  document.getElementById('resMatchScore').innerHTML = html;
+  section.style.display = '';
 }
 
 function showCacheNotice(ageMs) {

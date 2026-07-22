@@ -299,6 +299,70 @@ body {
   text-decoration: underline;
 }
 
+/* Match Scores */
+.score-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.score-label {
+  font-size: 11px;
+  color: #888;
+  min-width: 90px;
+  flex-shrink: 0;
+}
+
+.score-bar-wrap {
+  flex: 1;
+  height: 6px;
+  background: #e8e8e8;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.score-bar {
+  height: 100%;
+  border-radius: 3px;
+}
+
+.score-value {
+  font-size: 11px;
+  font-weight: 600;
+  min-width: 40px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.score-overall {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e8e8e8;
+}
+
+.score-overall-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d2226;
+}
+
+.score-overall-value {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.company-summary {
+  font-size: 12px;
+  color: #444;
+  line-height: 1.45;
+  margin-bottom: 10px;
+  font-style: italic;
+}
+
 /* Info rows (Company, Position) */
 .info-rows {
   display: flex;
