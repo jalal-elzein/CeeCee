@@ -8,7 +8,6 @@ Return ONLY a valid JSON object with exactly these fields:
   "employmentType": "Full-time | Part-time | Contract | Internship | etc",
   "experienceLevel": "Entry | Mid-level | Senior | Lead | Principal | Director | etc",
   "salary": "salary range string, or null if not mentioned",
-  "skills": { "required": [], "preferred": [] },
   "summary": ["bullet 1", "bullet 2", "bullet 3"],
   "companyInfo": {
     "isRecruiter": true,
@@ -34,7 +33,6 @@ Return ONLY a valid JSON object with exactly these fields:
 
 Field definitions:
 - summary: 3-5 concise bullets describing key responsibilities.
-- skills.required / skills.preferred: empty arrays if not clearly distinguished.
 - companyInfo.isRecruiter: true if the posting company is a staffing agency, recruiter, or outsourcing firm acting on behalf of an unnamed client employer. false if it is the direct employer. null if unclear.
 - companyInfo.industry: the industry or sector the actual employer operates in (not the recruiter's industry). null if unclear.
 - companyInfo.summary: one sentence describing what the company does, inferred from the listing. null if nothing is mentioned.
