@@ -209,6 +209,12 @@ async function callGroq(content, apiKey, model, columnDefs, jobText, jobUrl, pro
       matchScores.education = myLevel >= EDU_ORDER[minEdu] ? 1.0 : 0.0;
     }
 
+    // Years of experience score
+    const minYears = data.positionInfo?.minYearsRequired;
+    if (profile.years != null && minYears != null) {
+      matchScores.years = Math.min(profile.years / minYears, 1.0);
+    }
+
     // Clearances score
     const jobClearances = data.positionInfo?.clearances || [];
     if (jobClearances.length && profile.clearances?.trim()) {
@@ -228,9 +234,10 @@ async function callGroq(content, apiKey, model, columnDefs, jobText, jobUrl, pro
       { key: 'clearances',     w: 0.25, val: matchScores.clearances?.score     ?? null },
       { key: 'education',      w: 0.20, val: matchScores.education              ?? null },
       { key: 'certifications', w: 0.20, val: matchScores.certifications?.score  ?? null },
-      { key: 'abilities',      w: 0.20, val: matchScores.abilities != null ? matchScores.abilities / 10 : null },
-      { key: 'technologies',   w: 0.10, val: matchScores.technologies?.score    ?? null },
-      { key: 'skills',         w: 0.05, val: matchScores.skills?.score          ?? null },
+      { key: 'abilities',      w: 0.15, val: matchScores.abilities != null ? matchScores.abilities / 10 : null },
+      { key: 'years',          w: 0.10, val: matchScores.years                  ?? null },
+      { key: 'technologies',   w: 0.07, val: matchScores.technologies?.score    ?? null },
+      { key: 'skills',         w: 0.03, val: matchScores.skills?.score          ?? null },
     ].filter(e => e.val !== null);
 
     if (weights.length) {

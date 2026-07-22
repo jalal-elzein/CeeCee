@@ -407,6 +407,7 @@ function renderMatchScores(scores) {
   if (scores.education != null)    html += bar('Education',      scores.education,              scores.education === 1 ? 'Meets min.' : 'Below min.');
   if (scores.certifications)       html += bar('Certifications', scores.certifications.score,  `${scores.certifications.matched} / ${scores.certifications.total}`);
   if (scores.abilities != null)    html += bar('Abilities',      scores.abilities / 10,         `${scores.abilities} / 10`);
+  if (scores.years != null)        html += bar('Experience',     scores.years,                   `${Math.round(scores.years * 100)}%`);
   if (scores.technologies)         html += bar('Technologies',   scores.technologies.score,    `${scores.technologies.matched} / ${scores.technologies.total}`);
   if (scores.skills)               html += bar('Skills',         scores.skills.score,           `${scores.skills.matched} / ${scores.skills.total}`);
 
