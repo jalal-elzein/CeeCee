@@ -3,6 +3,7 @@ async function loadSettings() {
   if (apiKey) document.getElementById('apiKey').value = apiKey;
   if (model) document.getElementById('model').value = model;
   if (columns) document.getElementById('columns').value = columns;
+  if (profile?.education)     document.getElementById('profileEducation').value = profile.education;
   if (profile?.years != null) document.getElementById('profileYears').value = profile.years;
   if (profile?.abilities)     document.getElementById('profileAbilities').value = profile.abilities;
   if (profile?.technologies)  document.getElementById('profileTechnologies').value = profile.technologies;
@@ -34,6 +35,7 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
   const columns = document.getElementById('columns').value.trim();
   const yearsRaw = document.getElementById('profileYears').value;
   const profile = {
+    education:    document.getElementById('profileEducation').value || null,
     years:        yearsRaw !== '' ? Number(yearsRaw) : null,
     abilities:    document.getElementById('profileAbilities').value.trim(),
     technologies: document.getElementById('profileTechnologies').value.trim(),

@@ -253,6 +253,22 @@ function renderResults(data, columnDefs, profile) {
       'Mix':       '<span class="info-badge badge-neutral">Applied + Research</span>',
     }[pi.appliedVsResearch] || '<span class="info-badge badge-neutral">Unclear</span>';
 
+    const EDU_ORDER = { 'BSc': 1, 'MSc': 2, 'PhD': 3 };
+    const eduBadge = level => level ? `<span class="info-badge badge-neutral">${escHtml(level)}</span>` : '';
+    const eduCompare = (required, suffix) => {
+      if (!profile?.education || !required) return '';
+      const meets = (EDU_ORDER[profile.education] || 0) >= (EDU_ORDER[required] || 0);
+      const color = meets ? '#057642' : (suffix === 'min' ? '#b71c1c' : '#c37d16');
+      return ` <span style="font-size:11px;color:${color};font-weight:600">${meets ? '✓' : '✗'} you: ${profile.education}</span>`;
+    };
+
+    const minEduHtml = pi.minEducation
+      ? `<div class="info-row"><span class="info-row-label">Min. Education</span><span class="info-row-value">${eduBadge(pi.minEducation)}${eduCompare(pi.minEducation, 'min')}</span></div>`
+      : '';
+    const prefEduHtml = pi.preferredEducation
+      ? `<div class="info-row"><span class="info-row-label">Pref. Education</span><span class="info-row-value">${eduBadge(pi.preferredEducation)}${eduCompare(pi.preferredEducation, 'pref')}</span></div>`
+      : '';
+
     let yearsHtml = '';
     if (pi.yearsRequired) {
       let yearsValue = `<span class="info-row-value">${escHtml(pi.yearsRequired)}</span>`;
@@ -265,6 +281,8 @@ function renderResults(data, columnDefs, profile) {
     }
 
     posInfoEl.innerHTML = `
+      ${minEduHtml}
+      ${prefEduHtml}
       ${yearsHtml}
       <div class="info-row"><span class="info-row-label">Focus</span><span class="info-row-value">${aiMLBadge}</span></div>
       <div class="info-row"><span class="info-row-label">Nature</span><span class="info-row-value">${appResBadge}</span></div>`;
@@ -359,6 +377,7 @@ function renderMatchScores(scores) {
   };
 
   let html = '';
+  if (scores.education != null)    html += bar('Education', scores.education, scores.education === 1 ? 'Meets min.' : 'Below min.');
   if (scores.abilities != null)    html += bar('Abilities', scores.abilities / 10, `${scores.abilities} / 10`);
   if (scores.technologies)         html += bar('Technologies', scores.technologies.score, `${scores.technologies.matched} / ${scores.technologies.total}`);
   if (scores.skills)               html += bar('Skills', scores.skills.score, `${scores.skills.matched} / ${scores.skills.total}`);

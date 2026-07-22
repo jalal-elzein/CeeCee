@@ -19,7 +19,9 @@ Return ONLY a valid JSON object with exactly these fields:
     "aiVsML": "AI Engineering",
     "appliedVsResearch": "Applied",
     "yearsRequired": "3-5 years",
-    "minYearsRequired": 3
+    "minYearsRequired": 3,
+    "minEducation": "BSc",
+    "preferredEducation": "MSc"
   },
   "benefits": {
     "medicalInsurance": true,
@@ -37,6 +39,8 @@ Field definitions:
 - companyInfo.industry: the industry or sector the actual employer operates in (not the recruiter's industry). null if unclear.
 - companyInfo.summary: one sentence describing what the company does, inferred from the listing. null if nothing is mentioned.
 - companyInfo.companyNature: "IT Services" if the company primarily sells IT services or consulting to other businesses. "Own Product/Platform" if the company builds and operates its own software product or platform. "Mix" if both apply. "Unclear" if not determinable.
+- positionInfo.minEducation: minimum education level required — "BSc", "MSc", "PhD", or null if not specified.
+- positionInfo.preferredEducation: preferred education level — "BSc", "MSc", "PhD", or null if not specified or same as minimum.
 - positionInfo.yearsRequired: descriptive string of experience required (e.g. "3-5 years", "minimum 2 years", "5+ years"), or null if not specified.
 - positionInfo.minYearsRequired: integer of the minimum years required (e.g. 3 for "3-5 years"), or null if not specified.
 - positionInfo.aiVsML: "AI Engineering" if the role centres on LLMs, agents, RAG, prompt engineering, or inference pipelines. "Classical ML" if it centres on statistical modelling, feature engineering, or sklearn-style pipelines. "Mix" if both. "Unclear" if not applicable or indeterminate.
@@ -193,11 +197,20 @@ async function callGroq(content, apiKey, model, columnDefs, jobText, jobUrl, pro
       }
     }
 
+    // Education score
+    const EDU_ORDER = { 'BSc': 1, 'MSc': 2, 'PhD': 3 };
+    const minEdu = data.positionInfo?.minEducation;
+    if (profile.education && minEdu && EDU_ORDER[minEdu]) {
+      const myLevel = EDU_ORDER[profile.education] || 0;
+      matchScores.education = myLevel >= EDU_ORDER[minEdu] ? 1.0 : 0.0;
+    }
+
     // Overall: weighted average of available scores (normalised to 0–1)
     const weights = [
-      { key: 'abilities',     w: 0.4, val: matchScores.abilities != null ? matchScores.abilities / 10 : null },
-      { key: 'technologies',  w: 0.3, val: matchScores.technologies?.score ?? null },
-      { key: 'skills',        w: 0.3, val: matchScores.skills?.score ?? null },
+      { key: 'education',    w: 0.35, val: matchScores.education  ?? null },
+      { key: 'abilities',    w: 0.30, val: matchScores.abilities != null ? matchScores.abilities / 10 : null },
+      { key: 'technologies', w: 0.20, val: matchScores.technologies?.score ?? null },
+      { key: 'skills',       w: 0.15, val: matchScores.skills?.score ?? null },
     ].filter(e => e.val !== null);
 
     if (weights.length) {

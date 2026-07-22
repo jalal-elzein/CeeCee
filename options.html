@@ -210,6 +210,17 @@
       <div class="card-title">My Profile <span class="label-hint">for match scoring</span></div>
 
       <div class="form-group">
+        <label for="profileEducation">Education Level</label>
+        <select id="profileEducation">
+          <option value="">Not specified</option>
+          <option value="BSc">BSc / Bachelor's</option>
+          <option value="MSc">MSc / Master's</option>
+          <option value="PhD">PhD / Doctorate</option>
+        </select>
+        <div class="input-desc">Compared against the minimum education requirement. Carries heavy weight in the overall match score.</div>
+      </div>
+
+      <div class="form-group">
         <label for="profileYears">Years of Experience</label>
         <input type="number" id="profileYears" min="0" max="50" placeholder="e.g. 5">
         <div class="input-desc">Used to compare against the experience requirement listed in each job.</div>
