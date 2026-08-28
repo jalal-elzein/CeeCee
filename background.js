@@ -57,6 +57,13 @@ Field definitions:
 - benefits.misc: array of other notable benefits not covered above. Empty array if none.
 Return ONLY the JSON object. No markdown, no explanation, no extra text.`;
 
+// Groq counts max_completion_tokens as *reserved* tokens against the per-minute
+// limit, so this is not free headroom: request size = input + this value. The
+// free tier allows 8000 TPM and the system prompt plus a capped page runs ~3000,
+// so keep this well under the remainder. A full extraction emits ~600-900 tokens
+// of JSON; the rest is reasoning slack.
+const MAX_COMPLETION_TOKENS = 2048;
+
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === 'extractWithClaude') {
     callGroq(message.content, message.apiKey, message.model, message.columnDefs, message.jobText, message.jobUrl, message.profile)
@@ -117,46 +124,101 @@ function matchKeywords(content, groups) {
   return matched.join(', ');
 }
 
-async function callGroq(content, apiKey, model, columnDefs, jobText, jobUrl, profile) {
-  const abilities = profile?.abilities?.trim();
-  const userContent = abilities
-    ? `Candidate capabilities:\n${abilities}\n\nExtract job information from this LinkedIn page content:\n\n${content}`
-    : `Extract job information from this LinkedIn page content:\n\n${content}`;
+// Adds context only where it is actually useful. Matching loosely on "model"
+// mislabels rate-limit errors, whose text mentions the model by name.
+function describeApiError({ status, message }, model) {
+  if (status === 404 || /does not (exist|support)|no such model|decommissioned|invalid model/i.test(message)) {
+    return `${message} (model: "${model}" — check the model ID in Settings)`;
+  }
+  if (status === 413 || status === 429 || /tokens per minute|rate limit|request too large/i.test(message)) {
+    return `${message} (tip: a smaller model such as openai/gpt-oss-20b has more headroom)`;
+  }
+  return message;
+}
 
+// Posts one chat completion. Returns a result object rather than throwing so the
+// caller can inspect the status and retry with different parameters.
+async function chatCompletion(apiKey, body) {
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      model: model || 'llama-3.3-70b-versatile',
-      max_tokens: 1024,
-      temperature: 0,
-      messages: [
-        { role: 'system', content: buildSystemPrompt(columnDefs, profile) },
-        { role: 'user', content: userContent },
-      ],
-    }),
+    body: JSON.stringify(body),
   });
 
-  if (!response.ok) {
-    let errorMsg = `API error ${response.status}`;
-    try {
-      const err = await response.json();
-      errorMsg = err.error?.message || errorMsg;
-    } catch {}
-    throw new Error(errorMsg);
+  if (response.ok) return { ok: true, json: await response.json() };
+
+  let message = `API error ${response.status}`;
+  try {
+    const err = await response.json();
+    message = err.error?.message || message;
+  } catch {}
+  return { ok: false, status: response.status, message };
+}
+
+// Returns the first complete top-level JSON object in the text. A greedy
+// first-brace-to-last-brace match breaks when a model emits prose around the JSON.
+function extractJson(text) {
+  const start = text.indexOf('{');
+  if (start === -1) return null;
+
+  let depth = 0, inString = false, escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (escaped) { escaped = false; continue; }
+    if (ch === '\\') { escaped = true; continue; }
+    if (ch === '"') { inString = !inString; continue; }
+    if (inString) continue;
+    if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) return text.slice(start, i + 1);
+  }
+  return null;
+}
+
+async function callGroq(content, apiKey, model, columnDefs, jobText, jobUrl, profile) {
+  const resolvedModel = resolveModel(model);
+  const abilities = profile?.abilities?.trim();
+  const userContent = abilities
+    ? `Candidate capabilities:\n${abilities}\n\nExtract job information from this LinkedIn page content:\n\n${content}`
+    : `Extract job information from this LinkedIn page content:\n\n${content}`;
+
+  const requestBody = {
+    model: resolvedModel,
+    // Reasoning models spend completion tokens on reasoning before emitting the
+    // JSON, so this budget covers both — 1024 truncated mid-object.
+    max_completion_tokens: MAX_COMPLETION_TOKENS,
+    temperature: 0,
+    messages: [
+      { role: 'system', content: buildSystemPrompt(columnDefs, profile) },
+      { role: 'user', content: userContent },
+    ],
+  };
+
+  // Keep chain-of-thought out of message.content so it can't corrupt JSON
+  // extraction. The model is free text, so we can't know in advance whether it
+  // is a reasoning model — send the params and drop them if they're rejected.
+  let result = await chatCompletion(apiKey, {
+    ...requestBody,
+    reasoning_format: 'hidden',
+    reasoning_effort: 'low',
+  });
+
+  if (!result.ok && result.status === 400 && /reasoning/i.test(result.message)) {
+    result = await chatCompletion(apiKey, requestBody);
   }
 
-  const responseJson = await response.json();
+  if (!result.ok) throw new Error(describeApiError(result, resolvedModel));
+
+  const responseJson = result.json;
   const text = responseJson.choices?.[0]?.message?.content;
   if (!text) throw new Error('Empty response from Groq');
 
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) throw new Error('Could not parse JSON from Groq response');
+  const json = extractJson(text);
+  if (!json) throw new Error('Could not parse JSON from Groq response');
 
-  const data = JSON.parse(match[0]);
+  const data = JSON.parse(json);
 
   // Client-side column filling — runs after LLM, overwrites any LLM value for these columns
   if (columnDefs) {

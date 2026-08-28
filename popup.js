@@ -45,7 +45,14 @@ async function pruneCache() {
 }
 
 async function getSettings() {
-  return browser.storage.local.get(['apiKey', 'model', 'columns', 'profile']);
+  const settings = await browser.storage.local.get(['apiKey', 'model', 'columns', 'profile']);
+  const model = resolveModel(settings.model);
+  // Groq retires models, so a value saved months ago may no longer be callable.
+  // Rewrite it here rather than failing the extraction with an opaque API error.
+  if (settings.model !== model) {
+    await browser.storage.local.set({ model });
+  }
+  return { ...settings, model };
 }
 
 function parseColumnDefs(raw) {
@@ -97,6 +104,24 @@ async function getCurrentTab() {
 
 function isLinkedInJobPage(url) {
   return url && url.includes('linkedin.com/jobs/');
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function infoRow(label, children, wrap) {
+  const row = el('div', wrap ? 'info-row info-row-wrap' : 'info-row');
+  row.appendChild(el('span', 'info-row-label', label));
+  const value = el('span', 'info-row-value');
+  (Array.isArray(children) ? children : [children])
+    .filter(Boolean)
+    .forEach(c => value.appendChild(typeof c === 'string' ? document.createTextNode(c) : c));
+  row.appendChild(value);
+  return row;
 }
 
 function showState(id) {
@@ -167,7 +192,7 @@ async function extract(forceRefresh = false) {
       action: 'extractWithClaude',
       content,
       apiKey,
-      model: model || 'llama-3.3-70b-versatile',
+      model,
       columnDefs,
       jobText,
       jobUrl,
@@ -216,22 +241,22 @@ function renderResults(data, columnDefs, profile) {
   const companyInfoEl = document.getElementById('resCompanyInfo');
   if (ci) {
     const recruiterBadge = ci.isRecruiter === true
-      ? '<span class="info-badge badge-recruiter">Recruiter</span>'
+      ? el('span', 'info-badge badge-recruiter', 'Recruiter')
       : ci.isRecruiter === false
-      ? '<span class="info-badge badge-employer">Direct Employer</span>'
-      : '<span class="info-badge badge-neutral">Unknown</span>';
+      ? el('span', 'info-badge badge-employer', 'Direct Employer')
+      : el('span', 'info-badge badge-neutral', 'Unknown');
 
     const natureBadge = {
-      'IT Services':          '<span class="info-badge badge-it-services">IT Services</span>',
-      'Own Product/Platform': '<span class="info-badge badge-product">Own Product / Platform</span>',
-      'Mix':                  '<span class="info-badge badge-neutral">IT Services + Product</span>',
-    }[ci.companyNature] || '<span class="info-badge badge-neutral">Unclear</span>';
+      'IT Services':          () => el('span', 'info-badge badge-it-services', 'IT Services'),
+      'Own Product/Platform': () => el('span', 'info-badge badge-product', 'Own Product / Platform'),
+      'Mix':                  () => el('span', 'info-badge badge-neutral', 'IT Services + Product'),
+    }[ci.companyNature]?.() || el('span', 'info-badge badge-neutral', 'Unclear');
 
-    companyInfoEl.innerHTML = `
-      ${ci.summary ? `<p class="company-summary">${escHtml(ci.summary)}</p>` : ''}
-      <div class="info-row"><span class="info-row-label">Type</span><span class="info-row-value">${recruiterBadge}</span></div>
-      ${ci.industry ? `<div class="info-row"><span class="info-row-label">Industry</span><span class="info-row-value">${escHtml(ci.industry)}</span></div>` : ''}
-      <div class="info-row"><span class="info-row-label">Nature</span><span class="info-row-value">${natureBadge}</span></div>`;
+    companyInfoEl.textContent = '';
+    if (ci.summary) companyInfoEl.appendChild(el('p', 'company-summary', ci.summary));
+    companyInfoEl.appendChild(infoRow('Type', recruiterBadge));
+    if (ci.industry) companyInfoEl.appendChild(infoRow('Industry', ci.industry));
+    companyInfoEl.appendChild(infoRow('Nature', natureBadge));
     document.getElementById('sectionCompanyInfo').style.display = '';
   } else {
     document.getElementById('sectionCompanyInfo').style.display = 'none';
@@ -242,72 +267,76 @@ function renderResults(data, columnDefs, profile) {
   const posInfoEl = document.getElementById('resPosInfo');
   if (pi && (pi.aiVsML !== 'Unclear' || pi.appliedVsResearch !== 'Unclear')) {
     const aiMLBadge = {
-      'AI Engineering': '<span class="info-badge badge-ai">AI Engineering</span>',
-      'Classical ML':   '<span class="info-badge badge-ml">Classical ML</span>',
-      'Mix':            '<span class="info-badge badge-neutral">AI + Classical ML</span>',
-    }[pi.aiVsML] || '<span class="info-badge badge-neutral">Unclear</span>';
+      'AI Engineering': () => el('span', 'info-badge badge-ai', 'AI Engineering'),
+      'Classical ML':   () => el('span', 'info-badge badge-ml', 'Classical ML'),
+      'Mix':            () => el('span', 'info-badge badge-neutral', 'AI + Classical ML'),
+    }[pi.aiVsML]?.() || el('span', 'info-badge badge-neutral', 'Unclear');
 
     const appResBadge = {
-      'Applied':   '<span class="info-badge badge-applied">Applied</span>',
-      'Research':  '<span class="info-badge badge-research">Research</span>',
-      'Mix':       '<span class="info-badge badge-neutral">Applied + Research</span>',
-    }[pi.appliedVsResearch] || '<span class="info-badge badge-neutral">Unclear</span>';
+      'Applied':   () => el('span', 'info-badge badge-applied', 'Applied'),
+      'Research':  () => el('span', 'info-badge badge-research', 'Research'),
+      'Mix':       () => el('span', 'info-badge badge-neutral', 'Applied + Research'),
+    }[pi.appliedVsResearch]?.() || el('span', 'info-badge badge-neutral', 'Unclear');
 
     const EDU_ORDER = { 'BSc': 1, 'MSc': 2, 'PhD': 3 };
-    const eduBadge = level => level ? `<span class="info-badge badge-neutral">${escHtml(level)}</span>` : '';
+    const eduBadge = level => level ? el('span', 'info-badge badge-neutral', level) : null;
     const eduCompare = (required, suffix) => {
-      if (!profile?.education || !required) return '';
+      if (!profile?.education || !required) return null;
       const meets = (EDU_ORDER[profile.education] || 0) >= (EDU_ORDER[required] || 0);
       const color = meets ? '#057642' : (suffix === 'min' ? '#b71c1c' : '#c37d16');
-      return ` <span style="font-size:11px;color:${color};font-weight:600">${meets ? '✓' : '✗'} you: ${profile.education}</span>`;
+      const node = el('span', null, `${meets ? '✓' : '✗'} you: ${profile.education}`);
+      node.style.cssText = `font-size:11px;font-weight:600;color:${color}`;
+      return node;
     };
 
     const reqPills = (items, profileList) => {
-      if (!items?.length) return '';
+      if (!items?.length) return [];
       const mySet = new Set(parseProfileList(profileList || '').map(s => s.toLowerCase()));
       const hasProfile = !!profileList;
-      return items.map(item => {
-        if (!hasProfile) return `<span class="info-badge badge-neutral">${escHtml(item)}</span>`;
+      const pills = [];
+      items.forEach((item, i) => {
+        if (i) pills.push(' ');
+        if (!hasProfile) {
+          pills.push(el('span', 'info-badge badge-neutral', item));
+          return;
+        }
         const has = mySet.has(item.toLowerCase().trim());
-        return `<span class="info-badge" style="background:${has ? '#e8f5e9' : '#fdecea'};color:${has ? '#057642' : '#b71c1c'}">${escHtml(item)} ${has ? '✓' : '✗'}</span>`;
-      }).join(' ');
+        const pill = el('span', 'info-badge', `${item} ${has ? '✓' : '✗'}`);
+        pill.style.background = has ? '#e8f5e9' : '#fdecea';
+        pill.style.color = has ? '#057642' : '#b71c1c';
+        pills.push(pill);
+      });
+      return pills;
     };
 
     const clearancePills = reqPills(pi.clearances, profile?.clearances);
     const certPills = reqPills(pi.certifications, profile?.certifications);
-    const clearancesHtml = clearancePills
-      ? `<div class="info-row info-row-wrap"><span class="info-row-label">Clearances</span><span class="info-row-value">${clearancePills}</span></div>`
-      : '';
-    const certificationsHtml = certPills
-      ? `<div class="info-row info-row-wrap"><span class="info-row-label">Certifications</span><span class="info-row-value">${certPills}</span></div>`
-      : '';
 
-    const minEduHtml = pi.minEducation
-      ? `<div class="info-row"><span class="info-row-label">Min. Education</span><span class="info-row-value">${eduBadge(pi.minEducation)}${eduCompare(pi.minEducation, 'min')}</span></div>`
-      : '';
-    const prefEduHtml = pi.preferredEducation
-      ? `<div class="info-row"><span class="info-row-label">Pref. Education</span><span class="info-row-value">${eduBadge(pi.preferredEducation)}${eduCompare(pi.preferredEducation, 'pref')}</span></div>`
-      : '';
-
-    let yearsHtml = '';
+    posInfoEl.textContent = '';
+    if (clearancePills.length) posInfoEl.appendChild(infoRow('Clearances', clearancePills, true));
+    if (certPills.length) posInfoEl.appendChild(infoRow('Certifications', certPills, true));
+    if (pi.minEducation) {
+      posInfoEl.appendChild(infoRow('Min. Education',
+        [eduBadge(pi.minEducation), eduCompare(pi.minEducation, 'min')]));
+    }
+    if (pi.preferredEducation) {
+      posInfoEl.appendChild(infoRow('Pref. Education',
+        [eduBadge(pi.preferredEducation), eduCompare(pi.preferredEducation, 'pref')]));
+    }
     if (pi.yearsRequired) {
-      let yearsValue = `<span class="info-row-value">${escHtml(pi.yearsRequired)}</span>`;
+      const row = el('div', 'info-row');
+      row.appendChild(el('span', 'info-row-label', 'Experience'));
+      row.appendChild(el('span', 'info-row-value', pi.yearsRequired));
       if (profile?.years != null && pi.minYearsRequired != null) {
         const meets = profile.years >= pi.minYearsRequired;
-        const color = meets ? '#057642' : '#b71c1c';
-        yearsValue += ` <span style="font-size:11px;color:${color};font-weight:600">${meets ? '✓' : '✗'} you: ${profile.years} yr</span>`;
+        const note = el('span', null, ` ${meets ? '✓' : '✗'} you: ${profile.years} yr`);
+        note.style.cssText = `font-size:11px;font-weight:600;color:${meets ? '#057642' : '#b71c1c'}`;
+        row.appendChild(note);
       }
-      yearsHtml = `<div class="info-row"><span class="info-row-label">Experience</span>${yearsValue}</div>`;
+      posInfoEl.appendChild(row);
     }
-
-    posInfoEl.innerHTML = `
-      ${clearancesHtml}
-      ${certificationsHtml}
-      ${minEduHtml}
-      ${prefEduHtml}
-      ${yearsHtml}
-      <div class="info-row"><span class="info-row-label">Focus</span><span class="info-row-value">${aiMLBadge}</span></div>
-      <div class="info-row"><span class="info-row-label">Nature</span><span class="info-row-value">${appResBadge}</span></div>`;
+    posInfoEl.appendChild(infoRow('Focus', aiMLBadge));
+    posInfoEl.appendChild(infoRow('Nature', appResBadge));
     document.getElementById('sectionPositionInfo').style.display = '';
   } else {
     document.getElementById('sectionPositionInfo').style.display = 'none';
@@ -315,7 +344,7 @@ function renderResults(data, columnDefs, profile) {
 
   // Summary
   const summaryEl = document.getElementById('resSummary');
-  summaryEl.innerHTML = '';
+  summaryEl.textContent = '';
   if (data.summary?.length) {
     data.summary.forEach(item => {
       const li = document.createElement('li');
@@ -332,24 +361,33 @@ function renderResults(data, columnDefs, profile) {
   const benefitsEl = document.getElementById('resBenefits');
   if (b) {
     const bRow = (label, val) => {
-      let valueHtml;
-      if (val === true)                      valueHtml = '<span class="benefit-value status-yes">Yes</span>';
-      else if (val === false)                valueHtml = '<span class="benefit-value status-no">No</span>';
-      else if (val === null || val === undefined) valueHtml = '<span class="benefit-value status-unknown">—</span>';
-      else                                   valueHtml = `<span class="benefit-value">${escHtml(String(val))}</span>`;
-      return `<div class="benefit-row"><span class="benefit-label">${label}</span>${valueHtml}</div>`;
+      let valueEl;
+      if (val === true)                           valueEl = el('span', 'benefit-value status-yes', 'Yes');
+      else if (val === false)                     valueEl = el('span', 'benefit-value status-no', 'No');
+      else if (val === null || val === undefined) valueEl = el('span', 'benefit-value status-unknown', '—');
+      else                                        valueEl = el('span', 'benefit-value', String(val));
+      const row = el('div', 'benefit-row');
+      row.appendChild(el('span', 'benefit-label', label));
+      row.appendChild(valueEl);
+      return row;
     };
-    const miscTags = (b.misc || [])
-      .map(m => `<span class="benefit-tag">${escHtml(m)}</span>`).join('');
-    benefitsEl.innerHTML = `
-      <div class="benefit-rows">
-        ${bRow('Medical Insurance', b.medicalInsurance)}
-        ${bRow('Visa Sponsorship', b.visaSponsorship)}
-        ${bRow('Holidays', b.holidays)}
-        ${bRow('Pension', b.pension)}
-        ${bRow('Personal Growth', b.personalGrowth)}
-        ${miscTags ? `<div class="benefit-misc">${miscTags}</div>` : ''}
-      </div>`;
+
+    const rows = el('div', 'benefit-rows');
+    rows.appendChild(bRow('Medical Insurance', b.medicalInsurance));
+    rows.appendChild(bRow('Visa Sponsorship', b.visaSponsorship));
+    rows.appendChild(bRow('Holidays', b.holidays));
+    rows.appendChild(bRow('Pension', b.pension));
+    rows.appendChild(bRow('Personal Growth', b.personalGrowth));
+
+    const misc = b.misc || [];
+    if (misc.length) {
+      const miscEl = el('div', 'benefit-misc');
+      misc.forEach(m => miscEl.appendChild(el('span', 'benefit-tag', m)));
+      rows.appendChild(miscEl);
+    }
+
+    benefitsEl.textContent = '';
+    benefitsEl.appendChild(rows);
     document.getElementById('sectionBenefits').style.display = '';
   } else {
     document.getElementById('sectionBenefits').style.display = 'none';
@@ -357,7 +395,7 @@ function renderResults(data, columnDefs, profile) {
 
   // Keyword-scan (||) columns as pill groups
   const rowTagsEl = document.getElementById('resRowTags');
-  rowTagsEl.innerHTML = '';
+  rowTagsEl.textContent = '';
   const matchCols = (columnDefs || []).filter(d => d.matchMode);
   if (matchCols.length) {
     matchCols.forEach(({ name }) => {
@@ -374,18 +412,16 @@ function renderResults(data, columnDefs, profile) {
         ? new Set(parseProfileList(profileRaw).map(s => s.toLowerCase()))
         : null;
 
-      const group = document.createElement('div');
-      group.className = 'skills-group';
-      group.innerHTML = `
-        <div class="skills-label">${escHtml(name)}</div>
-        <div class="skills-tags">
-          ${tags.map(t => {
-            const cls = profileSet
-              ? (profileSet.has(t.toLowerCase()) ? 'skill-tag-scan' : 'skill-tag-missing')
-              : 'skill-tag-scan';
-            return `<span class="skill-tag ${cls}">${escHtml(t)}</span>`;
-          }).join('')}
-        </div>`;
+      const group = el('div', 'skills-group');
+      group.appendChild(el('div', 'skills-label', name));
+      const tagsEl = el('div', 'skills-tags');
+      tags.forEach(t => {
+        const cls = profileSet
+          ? (profileSet.has(t.toLowerCase()) ? 'skill-tag-scan' : 'skill-tag-missing')
+          : 'skill-tag-scan';
+        tagsEl.appendChild(el('span', `skill-tag ${cls}`, t));
+      });
+      group.appendChild(tagsEl);
       rowTagsEl.appendChild(group);
     });
   }
@@ -407,35 +443,47 @@ function renderMatchScores(scores) {
 
   const scoreColor = v => v >= 0.7 ? '#057642' : v >= 0.4 ? '#c37d16' : '#767676';
 
+  const container = document.getElementById('resMatchScore');
+  container.textContent = '';
+
   const bar = (label, v, detail) => {
     const pct = Math.round(v * 100);
     const color = scoreColor(v);
-    return `<div class="score-row">
-      <span class="score-label">${escHtml(label)}</span>
-      <div class="score-bar-wrap"><div class="score-bar" style="width:${pct}%;background:${color}"></div></div>
-      <span class="score-value" style="color:${color}">${escHtml(detail)}</span>
-    </div>`;
+
+    const row = el('div', 'score-row');
+    row.appendChild(el('span', 'score-label', label));
+
+    const wrap = el('div', 'score-bar-wrap');
+    const fill = el('div', 'score-bar');
+    fill.style.width = `${pct}%`;
+    fill.style.background = color;
+    wrap.appendChild(fill);
+    row.appendChild(wrap);
+
+    const value = el('span', 'score-value', detail);
+    value.style.color = color;
+    row.appendChild(value);
+
+    container.appendChild(row);
   };
 
-  let html = '';
-  if (scores.clearances)           html += bar('Clearances',     scores.clearances.score,     `${scores.clearances.matched} / ${scores.clearances.total}`);
-  if (scores.education != null)    html += bar('Education',      scores.education,              scores.education === 1 ? 'Meets min.' : 'Below min.');
-  if (scores.certifications)       html += bar('Certifications', scores.certifications.score,  `${scores.certifications.matched} / ${scores.certifications.total}`);
-  if (scores.abilities != null)    html += bar('Abilities',      scores.abilities / 10,         `${scores.abilities} / 10`);
-  if (scores.years != null)        html += bar('Experience',     scores.years,                   `${Math.round(scores.years * 100)}%`);
-  if (scores.technologies)         html += bar('Technologies',   scores.technologies.score,    `${scores.technologies.matched} / ${scores.technologies.total}`);
-  if (scores.skills)               html += bar('Skills',         scores.skills.score,           `${scores.skills.matched} / ${scores.skills.total}`);
+  if (scores.clearances)           bar('Clearances',     scores.clearances.score,     `${scores.clearances.matched} / ${scores.clearances.total}`);
+  if (scores.education != null)    bar('Education',      scores.education,              scores.education === 1 ? 'Meets min.' : 'Below min.');
+  if (scores.certifications)       bar('Certifications', scores.certifications.score,  `${scores.certifications.matched} / ${scores.certifications.total}`);
+  if (scores.abilities != null)    bar('Abilities',      scores.abilities / 10,         `${scores.abilities} / 10`);
+  if (scores.years != null)        bar('Experience',     scores.years,                   `${Math.round(scores.years * 100)}%`);
+  if (scores.technologies)         bar('Technologies',   scores.technologies.score,    `${scores.technologies.matched} / ${scores.technologies.total}`);
+  if (scores.skills)               bar('Skills',         scores.skills.score,           `${scores.skills.matched} / ${scores.skills.total}`);
 
   if (scores.overall != null) {
-    const pct = Math.round(scores.overall * 100);
-    const color = scoreColor(scores.overall);
-    html += `<div class="score-overall">
-      <span class="score-overall-label">Overall</span>
-      <span class="score-overall-value" style="color:${color}">${pct}%</span>
-    </div>`;
+    const overall = el('div', 'score-overall');
+    overall.appendChild(el('span', 'score-overall-label', 'Overall'));
+    const value = el('span', 'score-overall-value', `${Math.round(scores.overall * 100)}%`);
+    value.style.color = scoreColor(scores.overall);
+    overall.appendChild(value);
+    container.appendChild(overall);
   }
 
-  document.getElementById('resMatchScore').innerHTML = html;
   section.style.display = '';
 }
 
@@ -448,12 +496,6 @@ function showCacheNotice(ageMs) {
 
 function hideCacheNotice() {
   document.getElementById('cacheNotice').style.display = 'none';
-}
-
-function escHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
 }
 
 function sanitizeCell(val) {

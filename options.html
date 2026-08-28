@@ -89,6 +89,42 @@
       box-shadow: 0 0 0 2px rgba(10, 102, 194, 0.15);
     }
 
+    .model-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .model-row input {
+      flex: 1;
+      width: auto;
+      font-family: monospace;
+      font-size: 13px;
+    }
+
+    .btn-refresh {
+      flex: 0 0 auto;
+      background: white;
+      color: #0a66c2;
+      border: 1px solid #0a66c2;
+      padding: 0 16px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+
+    .btn-refresh:hover {
+      background: #eaf3fb;
+    }
+
+    .btn-refresh:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
     .input-desc {
       font-size: 12px;
       color: #888;
@@ -193,14 +229,18 @@
 
       <div class="form-group">
         <label for="model">Model</label>
-        <select id="model">
-          <option value="llama-3.3-70b-versatile">Llama 3.3 70B — Best quality, fast</option>
-          <option value="llama-3.1-8b-instant">Llama 3.1 8B — Fastest, lowest latency</option>
-          <option value="mixtral-8x7b-32768">Mixtral 8x7B — Good for structured tasks</option>
-        </select>
+        <div class="model-row">
+          <input type="text" id="model" list="modelSuggestions" placeholder="openai/gpt-oss-120b"
+                 autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button type="button" class="btn-refresh" id="refreshModelsBtn">Load from Groq</button>
+        </div>
+        <datalist id="modelSuggestions"></datalist>
         <div class="model-info">
-          💡 <strong>Llama 3.3 70B</strong> is recommended — Groq runs it extremely fast and it handles structured
-          extraction well. All Groq models are free to use within rate limits.
+          💡 Any Groq model ID works — type it exactly as Groq lists it, e.g.
+          <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">openai/gpt-oss-120b</code>.
+          <strong>Load from Groq</strong> fills the suggestions from your account's live model list, so this
+          never needs updating when Groq changes its catalogue. Leave blank to use the default
+          (<code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">openai/gpt-oss-120b</code>).
         </div>
       </div>
 
@@ -263,6 +303,7 @@
     </div>
   </div>
 
+  <script src="models.js"></script>
   <script src="options.js"></script>
 </body>
 
