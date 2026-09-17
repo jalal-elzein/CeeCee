@@ -146,15 +146,35 @@ export interface TargetJob {
   occupations: TargetJobOccupation[];
 }
 
+/** Ordinal ladder, lowest first (design doc, "Hard Requirements & the Verdict"). */
+export const EDUCATION_LEVELS = ['none', 'high_school', 'associate', 'bachelor', 'master', 'doctorate'] as const;
+export type EducationLevel = (typeof EDUCATION_LEVELS)[number];
+
+/**
+ * Every field is optional. An empty list or missing value means "not
+ * provided", which makes the matching requirement unevaluable rather than
+ * failed (design doc, "Unfilled profile fields make a requirement
+ * unevaluable, not failed").
+ *
+ * List fields hold terms verbatim as entered — resolving them to taxonomy
+ * entries happens at scoring time, same as extracted job terms.
+ */
 export interface UserProfile {
   /** Single row. */
   id: 'singleton';
+  /** Tool category: software, platforms, languages, equipment. */
   skillsAndTools: string[];
+  /** Certifications and licences (Credential category). */
   credentials: string[];
   methods: string[];
   domainKnowledge: string[];
-  education?: string;
+  /** Gates the verdict on its own; field of study is kept separate (design doc, "Degree level and field of study are separate"). */
+  educationLevel?: EducationLevel;
+  /** Domain terms that feed the match score, not the education gate. */
+  fieldsOfStudy: string[];
+  /** Global total only — per-skill years aren't collected yet (design doc, "Scoped YOE is stored but does not gate"). */
   yearsOfExperience?: number;
+  /** A set, not a ladder: clearances aren't reliably ordinal across jurisdictions. */
   clearances: string[];
   /** Drives taxonomy seeding (design doc, "Seeding from O*NET"). Stored with occupation codes, since that's what seeding keys on. */
   targetJobs: TargetJob[];

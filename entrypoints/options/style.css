@@ -39,7 +39,13 @@ h2 {
   margin: 0;
 }
 
-input {
+h3 {
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+input,
+select {
   padding: 0.5rem;
   font-size: 1rem;
 }
@@ -141,4 +147,74 @@ button {
   align-self: center;
   padding: 0.25rem 0.6rem;
   font-size: 0.8rem;
+}
+
+/* Profile */
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.field .hint {
+  margin: 0;
+}
+
+.field-error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: light-dark(#b3261e, #f2b8b5);
+}
+
+input[aria-invalid='true'] {
+  outline: 2px solid light-dark(#b3261e, #f2b8b5);
+  outline-offset: 1px;
+}
+
+.term-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.term-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  max-width: 100%;
+  padding: 0.15rem 0.2rem 0.15rem 0.65rem;
+  font-size: 0.85rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 999px;
+}
+
+.term-chips li > span {
+  overflow-wrap: anywhere;
+}
+
+.chip-remove {
+  align-self: center;
+  padding: 0 0.45rem;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+}
+
+.chip-remove:hover,
+.chip-remove:focus-visible {
+  background: color-mix(in srgb, currentColor 15%, transparent);
 }

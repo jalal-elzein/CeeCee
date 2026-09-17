@@ -2,15 +2,7 @@ import { nanoid } from 'nanoid';
 import { db } from '@/lib/db';
 import type { TaxonomyEntry } from '@/lib/db';
 import { loadOnetSeed } from '@/lib/onet/loader';
-
-/**
- * Taxonomy content version stamped on every O*NET-seeded entry (design doc:
- * "Scores are recomputed, never frozen... each score carries the
- * taxonomy_version it was computed under"). This is a placeholder until the
- * real promotion/recompute versioning is built — it only needs to be
- * stable, not meaningful, until then.
- */
-export const CURRENT_TAXONOMY_VERSION = 1;
+import { CURRENT_TAXONOMY_VERSION } from './version';
 
 export interface SeedTaxonomyResult {
   insertedCount: number;

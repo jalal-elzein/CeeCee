@@ -1,10 +1,11 @@
 import { groqApiKey } from '@/lib/settings';
+import { mountProfileDetails } from './profile-details';
 import { mountTargetJobs } from './target-jobs';
 import './style.css';
 
-// Settings: the Groq API key (design doc, MVP feature scope) and target
-// jobs, which seed the taxonomy. The rest of the user profile (credentials,
-// YOE, education, etc.) is still to come on this same page.
+// Settings: the Groq API key (design doc, MVP feature scope), target jobs
+// (which seed the taxonomy), and the rest of the user profile. Each section
+// saves on its own.
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <main class="settings">
     <h1>CeeCee Settings</h1>
@@ -23,6 +24,8 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     </form>
 
     <section id="target-jobs" class="settings-section" aria-labelledby="target-jobs-heading"></section>
+
+    <section id="profile" class="settings-section" aria-labelledby="profile-heading"></section>
   </main>
 `;
 
@@ -31,6 +34,7 @@ const apiKeyInput = document.querySelector<HTMLInputElement>('#groq-api-key')!;
 const apiKeyStatus = document.querySelector<HTMLParagraphElement>('#api-key-status')!;
 
 void mountTargetJobs(document.querySelector<HTMLElement>('#target-jobs')!);
+void mountProfileDetails(document.querySelector<HTMLElement>('#profile')!);
 
 apiKeyInput.value = await groqApiKey.getValue();
 

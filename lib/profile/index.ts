@@ -1,10 +1,35 @@
-import { db } from '@/lib/db';
-import type { TargetJob, UserProfile } from '@/lib/db';
+import { db, EDUCATION_LEVELS } from '@/lib/db';
+import type { TargetJob, TermCategory, UserProfile } from '@/lib/db';
 import { seedTaxonomyFromOccupations, type SeedTaxonomyResult } from '@/lib/taxonomy/onet-seeding';
+import { registerProfileTerms, type ProfileTerm } from '@/lib/taxonomy/profile-terms';
+import { termKey } from '@/lib/taxonomy/term-suggestions';
 
 export const MAX_TARGET_JOBS = 5;
+export const MAX_YEARS_OF_EXPERIENCE = 80;
 
 const PROFILE_ID = 'singleton';
+
+/** Everything in the profile except target jobs, which save separately because saving them seeds the taxonomy. */
+export type ProfileDetails = Omit<UserProfile, 'id' | 'targetJobs'>;
+
+type ListField = {
+  [K in keyof ProfileDetails]-?: ProfileDetails[K] extends string[] ? K : never;
+}[keyof ProfileDetails];
+
+/**
+ * Which taxonomy category each list field's terms belong to. Target
+ * industries have none — there's no Industry category — so they're stored
+ * but never registered as taxonomy terms.
+ */
+export const LIST_FIELD_CATEGORIES: Record<ListField, TermCategory | null> = {
+  skillsAndTools: 'tool',
+  methods: 'method',
+  domainKnowledge: 'domain',
+  fieldsOfStudy: 'domain',
+  credentials: 'credential',
+  clearances: 'credential',
+  targetIndustries: null,
+};
 
 // Every field starts blank: nothing in the profile is required (design doc,
 // "User profile"), and blank fields make requirements unevaluable, not failed.
@@ -15,6 +40,7 @@ function emptyProfile(): UserProfile {
     credentials: [],
     methods: [],
     domainKnowledge: [],
+    fieldsOfStudy: [],
     clearances: [],
     targetJobs: [],
     targetIndustries: [],
@@ -40,10 +66,64 @@ function normalizeTargetJob(job: TargetJob | LegacyTargetJob): TargetJob {
 }
 
 export async function getUserProfile(): Promise<UserProfile> {
-  const profile = await db.userProfile.get(PROFILE_ID);
-  if (!profile) return emptyProfile();
+  const stored = await db.userProfile.get(PROFILE_ID);
+  if (!stored) return emptyProfile();
+  // Defaults first, so fields added after a profile was saved read as blank.
+  const profile = { ...emptyProfile(), ...stored };
   const storedJobs = profile.targetJobs as (TargetJob | LegacyTargetJob)[];
   return { ...profile, targetJobs: storedJobs.map(normalizeTargetJob) };
+}
+
+/** Trimmed, blanks dropped, deduplicated by `termKey` keeping the first spelling. */
+function cleanTerms(terms: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const term of terms) {
+    const trimmed = term.trim().replace(/\s+/g, ' ');
+    const key = termKey(trimmed);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(trimmed);
+  }
+  return cleaned;
+}
+
+/**
+ * Saves everything except target jobs, and registers any terms the
+ * taxonomy doesn't know yet as candidates — in one transaction, so the
+ * profile never references terms that weren't registered.
+ *
+ * Only these fields are written; target jobs saved from the other form are
+ * left alone even if both are saved around the same time.
+ */
+export async function saveProfileDetails(details: ProfileDetails): Promise<void> {
+  const { yearsOfExperience, educationLevel } = details;
+  if (
+    yearsOfExperience !== undefined &&
+    !(Number.isFinite(yearsOfExperience) && yearsOfExperience >= 0 && yearsOfExperience <= MAX_YEARS_OF_EXPERIENCE)
+  ) {
+    throw new Error(`Years of experience must be between 0 and ${MAX_YEARS_OF_EXPERIENCE}.`);
+  }
+  if (educationLevel !== undefined && !EDUCATION_LEVELS.includes(educationLevel)) {
+    throw new Error(`Unknown education level: ${educationLevel}`);
+  }
+
+  const cleaned: ProfileDetails = {
+    ...details,
+    ...Object.fromEntries(
+      (Object.keys(LIST_FIELD_CATEGORIES) as ListField[]).map((field) => [field, cleanTerms(details[field])]),
+    ),
+  };
+
+  const termsToRegister: ProfileTerm[] = (Object.entries(LIST_FIELD_CATEGORIES) as [ListField, TermCategory | null][])
+    .filter((entry): entry is [ListField, TermCategory] => entry[1] !== null)
+    .flatMap(([field, category]) => cleaned[field].map((term) => ({ term, category })));
+
+  await db.transaction('rw', db.userProfile, db.taxonomyEntries, async () => {
+    const profile = await getUserProfile();
+    await db.userProfile.put({ ...profile, ...cleaned, id: PROFILE_ID, targetJobs: profile.targetJobs });
+    await registerProfileTerms(termsToRegister);
+  });
 }
 
 /**
