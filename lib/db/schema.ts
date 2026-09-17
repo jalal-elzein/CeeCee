@@ -1,0 +1,148 @@
+// Local-first data store (design doc, "Decision — local-first, no mandatory
+// backend"). Three lifecycles kept structurally separate per the design
+// doc's Database Schema section: the job posting (objective, dedupable),
+// the application (personal, stateful), and collections (user-organized).
+//
+// `extracted_terms` is not its own table: it is stored inline on the job
+// record (see design doc, "Storage note") and queried via a multiEntry
+// index on resolved taxonomy entry IDs.
+
+export type TermCategory = 'tool' | 'credential' | 'method' | 'domain' | 'interpersonal';
+export type TermSection = 'required' | 'preferred' | 'responsibilities' | 'other';
+export type HardRequirementDimension = 'yoe' | 'education' | 'certification' | 'clearance';
+export type ApplicationStage = 'applied' | 'phone_screen' | 'onsite' | 'offer' | 'rejected';
+
+/** `{ dimension, minimum, preferred }`, both nullable — see design doc, Hard Requirements & the Verdict. */
+export interface HardRequirement {
+  dimension: HardRequirementDimension;
+  /** Ordinal value, or a required set (certifications/clearances), or null if not stated. */
+  minimum: string | number | string[] | null;
+  preferred: string | number | string[] | null;
+}
+
+export interface ExtractedTerm {
+  /** Verbatim as it appeared in the posting — never normalized at extraction time. */
+  surfaceForm: string;
+  charOffset: number;
+  section: TermSection;
+  /** Nullable by design: unresolved terms wait for the taxonomy to catch up. */
+  resolvedEntryId?: string | null;
+}
+
+export interface JobRecord {
+  /** Opaque UUID/nanoid — never derived from the URL. See design doc, "Decision — the job ID is opaque and stable." */
+  id: string;
+  title: string;
+  company: string;
+  location?: string;
+  employmentType?: string;
+  seniority?: string;
+  salaryRange?: { min?: number; max?: number; currency?: string };
+  sourceUrl: string;
+  sourcePlatform?: string;
+  postedDate?: string;
+  rawDescription: string;
+  hardRequirements: HardRequirement[];
+  extractedTerms: ExtractedTerm[];
+  /**
+   * Derived from `extractedTerms[].resolvedEntryId` and kept in sync on every
+   * write — IndexedDB can't put a multiEntry index on a path inside an array
+   * of objects, only on a flat array. This is what "which jobs mention
+   * Kubernetes" queries against (see design doc, "Storage note").
+   */
+  resolvedEntryIds: string[];
+  extractionConfidence: number;
+  extractionTimestamp: number;
+  firstSeenAt: number;
+}
+
+export interface JobSource {
+  id?: number;
+  /** Hash of the canonicalized URL (tracking params stripped, host lowercased, no fragment/trailing slash). */
+  urlHash: string;
+  platform?: string;
+  jobId: string;
+}
+
+export interface TaxonomyEntry {
+  id: string;
+  canonicalName: string;
+  category: TermCategory;
+  subtype?: string;
+  aliases: string[];
+  source: 'onet' | 'promoted' | 'user';
+  status: 'active' | 'candidate';
+  occurrenceCount: number;
+  firstSeenAt: number;
+  /** e.g. O*NET's Hot Technology / In Demand flag. */
+  demandSignal?: string;
+  versionAdded: number;
+}
+
+export interface Score {
+  id?: number;
+  jobId: string;
+  matchScore: number;
+  verdict: boolean;
+  unevaluated: HardRequirementDimension[];
+  taxonomyVersion: number;
+  computedAt: number;
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  sortOrder: number;
+  /** Room for a saved-query "smart collection" (Phase 2). Null for a manual pile. */
+  filterJson?: string | null;
+}
+
+export interface CollectionItem {
+  id?: number;
+  collectionId: string;
+  jobId: string;
+  addedAt: number;
+}
+
+export interface Application {
+  id?: number;
+  /** Zero-or-one per job. */
+  jobId: string;
+  currentStage: ApplicationStage;
+  appliedAt?: number;
+}
+
+export interface ApplicationEvent {
+  id?: number;
+  applicationId: number;
+  stage: ApplicationStage;
+  occurredAt: number;
+}
+
+export interface ApplicationQuestion {
+  id?: number;
+  applicationId: number;
+  questionText: string;
+  answerId?: number | null;
+}
+
+export interface AnswerLibraryEntry {
+  id?: number;
+  normalizedQuestion: string;
+  answer: string;
+  reuseCount: number;
+}
+
+export interface UserProfile {
+  /** Single row. */
+  id: 'singleton';
+  skillsAndTools: string[];
+  credentials: string[];
+  methods: string[];
+  domainKnowledge: string[];
+  education?: string;
+  yearsOfExperience?: number;
+  clearances: string[];
+  targetJobTitles: string[];
+  targetIndustries: string[];
+}
