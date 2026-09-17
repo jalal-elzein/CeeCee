@@ -133,6 +133,19 @@ export interface AnswerLibraryEntry {
   reuseCount: number;
 }
 
+export interface TargetJobOccupation {
+  code: string;
+  /** Canonical O*NET-SOC title, denormalized for display. */
+  title: string;
+}
+
+export interface TargetJob {
+  /** The title the user picked, as it appears in O*NET's title index (e.g. "Machine Learning Engineer"). Its name is its identity. */
+  title: string;
+  /** Every O*NET occupation the title is filed under; seeding uses all of them. */
+  occupations: TargetJobOccupation[];
+}
+
 export interface UserProfile {
   /** Single row. */
   id: 'singleton';
@@ -143,6 +156,7 @@ export interface UserProfile {
   education?: string;
   yearsOfExperience?: number;
   clearances: string[];
-  targetJobTitles: string[];
+  /** Drives taxonomy seeding (design doc, "Seeding from O*NET"). Stored with occupation codes, since that's what seeding keys on. */
+  targetJobs: TargetJob[];
   targetIndustries: string[];
 }

@@ -24,3 +24,7 @@ web-ext.config.ts
 *.njsproj
 *.sln
 *.sw?
+
+# Raw O*NET exports: large, downloadable, only needed to regenerate
+# public/onet/seed.json. See lib/onet/README.md.
+lib/onet/*.json

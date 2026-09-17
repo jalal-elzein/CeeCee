@@ -1,35 +1,41 @@
 import { groqApiKey } from '@/lib/settings';
+import { mountTargetJobs } from './target-jobs';
 import './style.css';
 
-// Phase 0 deliverable: paste a Groq API key, stored locally (design doc,
-// MVP feature scope). The user profile form (tools, credentials, YOE,
-// target titles, etc.) is Phase 1, added to this same page once the
-// taxonomy layer exists to autocomplete against.
+// Settings: the Groq API key (design doc, MVP feature scope) and target
+// jobs, which seed the taxonomy. The rest of the user profile (credentials,
+// YOE, education, etc.) is still to come on this same page.
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-  <form id="settings-form" class="settings">
+  <main class="settings">
     <h1>CeeCee Settings</h1>
 
-    <label for="groq-api-key">Groq API key</label>
-    <input id="groq-api-key" type="password" autocomplete="off" placeholder="gsk_…" />
-    <p class="hint">
-      Stored locally in your browser only — never sent anywhere but Groq.
-      Get a key at
-      <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>.
-    </p>
+    <form id="api-key-form" class="settings-section" aria-labelledby="api-key-heading">
+      <h2 id="api-key-heading">API key</h2>
+      <label for="groq-api-key">Groq API key</label>
+      <input id="groq-api-key" type="password" autocomplete="off" placeholder="gsk_…" />
+      <p class="hint">
+        Stored locally in your browser only — never sent anywhere but Groq.
+        Get a key at
+        <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>.
+      </p>
+      <button type="submit">Save API key</button>
+      <p id="api-key-status" class="status" role="status"></p>
+    </form>
 
-    <button type="submit">Save</button>
-    <p id="status" class="status" role="status"></p>
-  </form>
+    <section id="target-jobs" class="settings-section" aria-labelledby="target-jobs-heading"></section>
+  </main>
 `;
 
-const form = document.querySelector<HTMLFormElement>('#settings-form')!;
+const apiKeyForm = document.querySelector<HTMLFormElement>('#api-key-form')!;
 const apiKeyInput = document.querySelector<HTMLInputElement>('#groq-api-key')!;
-const statusEl = document.querySelector<HTMLParagraphElement>('#status')!;
+const apiKeyStatus = document.querySelector<HTMLParagraphElement>('#api-key-status')!;
+
+void mountTargetJobs(document.querySelector<HTMLElement>('#target-jobs')!);
 
 apiKeyInput.value = await groqApiKey.getValue();
 
-form.addEventListener('submit', async (event) => {
+apiKeyForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   await groqApiKey.setValue(apiKeyInput.value.trim());
-  statusEl.textContent = 'Saved.';
+  apiKeyStatus.textContent = 'Saved.';
 });
