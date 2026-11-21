@@ -28,3 +28,7 @@ web-ext.config.ts
 # Raw O*NET exports: large, downloadable, only needed to regenerate
 # public/onet/seed.json. See lib/onet/README.md.
 lib/onet/*.json
+
+# Raw page captures: contain personal data from a logged-in session.
+# Committed fixtures are the derived markdown under tests/fixtures/markdown.
+tests/fixtures/pages/raw/

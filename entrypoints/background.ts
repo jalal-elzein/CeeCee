@@ -1,36 +1,67 @@
+import { db } from '@/lib/db';
+import { buildJobRecord, type JobRecordDraft } from '@/lib/extraction/pipeline';
+import type { ReadablePage } from '@/lib/extraction/readable-page';
+
+/** How long to wait for the injected script to report back before giving up. */
+const PAGE_READ_TIMEOUT_MS = 15_000;
+
+export type ExtractResponse = { ok: true; record: JobRecordDraft } | { ok: false; error: string };
+
 // Background service worker: orchestrates extraction. Owns the only call
-// site for injecting the extractor script and (from Phase 1 on) the only
-// call site for the LLM provider layer. See design doc, "Flow" under
+// site for injecting the extractor script and (from the LLM pass on) the
+// only call site for the provider layer. See design doc, "Flow" under
 // Architecture & Key Design Decisions.
 export default defineBackground(() => {
-  browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  /** Injected scripts report back by message, so requests are matched to the tab they came from. */
+  const pendingReads = new Map<number, (page: ReadablePage | null) => void>();
+
+  browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === 'ceecee:extract') {
       handleExtractRequest()
-        .then((result) => sendResponse(result))
+        .then(sendResponse)
         .catch((error: unknown) => {
           sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
         });
       return true; // keep the message channel open for the async response
     }
 
-    if (message?.type === 'ceecee:page-content') {
-      // Phase 1 hands this off to segmentation and the deterministic/LLM
-      // extraction pipeline instead of just logging it.
-      console.log('[ceecee] page content received', message.payload);
+    if (message?.type === 'ceecee:page-read') {
+      const tabId = sender.tab?.id;
+      if (tabId !== undefined) pendingReads.get(tabId)?.(message.page ?? null);
     }
+    return undefined;
   });
 
-  async function handleExtractRequest(): Promise<{ ok: true } | { ok: false; error: string }> {
+  async function readActiveTab(tabId: number): Promise<ReadablePage | null> {
+    const page = new Promise<ReadablePage | null>((resolve) => pendingReads.set(tabId, resolve));
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("The page didn't respond in time. Try reloading it and extracting again.")), PAGE_READ_TIMEOUT_MS),
+    );
+
+    try {
+      await browser.scripting.executeScript({ target: { tabId }, files: ['/extractor.js'] });
+      return await Promise.race([page, timeout]);
+    } finally {
+      pendingReads.delete(tabId);
+    }
+  }
+
+  async function handleExtractRequest(): Promise<ExtractResponse> {
     const [activeTab] = await browser.tabs.query({ active: true, currentWindow: true });
-    if (!activeTab?.id) {
-      return { ok: false, error: 'No active tab to extract from.' };
+    if (!activeTab?.id) return { ok: false, error: 'No active tab to extract from.' };
+
+    let page: ReadablePage | null;
+    try {
+      page = await readActiveTab(activeTab.id);
+    } catch (error) {
+      // Browser-internal pages and the extension gallery can't be injected into.
+      const message = error instanceof Error ? error.message : String(error);
+      return { ok: false, error: /cannot access|chrome:\/\/|extension/i.test(message) ? "CeeCee can't read this kind of page." : message };
     }
 
-    await browser.scripting.executeScript({
-      target: { tabId: activeTab.id },
-      files: ['/extractor.js'],
-    });
+    if (!page) return { ok: false, error: "Couldn't find a job posting on this page." };
 
-    return { ok: true };
+    const entries = await db.taxonomyEntries.where('status').equals('active').toArray();
+    return { ok: true, record: buildJobRecord({ page, entries }) };
   }
 });

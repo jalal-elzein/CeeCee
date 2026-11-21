@@ -14,7 +14,8 @@
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "onet:build": "tsx scripts/onet/build-seed.ts",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "fixtures:build": "tsx scripts/fixtures/build-markdown.ts"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

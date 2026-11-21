@@ -20,6 +20,14 @@ export interface HardRequirement {
   preferred: string | number | string[] | null;
 }
 
+export interface JobSection {
+  kind: TermSection | 'about' | 'benefits';
+  heading: string | null;
+  /** Offset into `JobRecord.rawDescription`. */
+  offset: number;
+  length: number;
+}
+
 export interface ExtractedTerm {
   /** Verbatim as it appeared in the posting — never normalized at extraction time. */
   surfaceForm: string;
@@ -41,7 +49,10 @@ export interface JobRecord {
   sourceUrl: string;
   sourcePlatform?: string;
   postedDate?: string;
+  /** The posting as markdown, with platform chrome trimmed. Term offsets point into this. */
   rawDescription: string;
+  /** Where each part of the posting starts, so required-vs-preferred survives into scoring. */
+  sections: JobSection[];
   hardRequirements: HardRequirement[];
   extractedTerms: ExtractedTerm[];
   /**
