@@ -154,6 +154,40 @@ button {
   border-radius: 999px;
 }
 
+/* Tracking */
+
+.header-links {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.tracking-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.tracking-bar .toggle {
+  padding: 0.2rem 0.65rem;
+  font-size: 0.8rem;
+  border-radius: 999px;
+}
+
+.tracking-bar .toggle.on {
+  background: color-mix(in srgb, light-dark(#1e7d32, #81c995) 18%, transparent);
+}
+
+.stage-label {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.jobs-link {
+  margin-left: auto;
+  font-size: 0.8rem;
+}
+
 /* Score panel */
 
 .score-panel {

@@ -4,6 +4,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { db } from '@/lib/db';
 import { termMatchKey } from '@/lib/extraction/term-matching';
 import { LlmError, type LlmProvider, type PostingExtractionInput, type PostingExtractionOutput } from '@/lib/providers';
+import { POSTING_PROMPT_VERSION } from '@/lib/providers/posting-extraction';
 import { applyCuratedSeed } from '@/lib/taxonomy/curated-seeding';
 import { fixturePage } from '@/tests/fixtures/load';
 import { extractPosting } from './extract';
@@ -89,6 +90,20 @@ describe('extractPosting', () => {
     expect(extractJobPosting).toHaveBeenCalledTimes(1);
     expect(again.record.extractedTerms.some((term) => term.surfaceForm === 'feature design')).toBe(true);
     expect((await candidateNamed('feature design'))?.occurrenceCount).toBe(1);
+  });
+
+  it('reads an unchanged posting again when the prompt has changed since its stored read', async () => {
+    const { provider, extractJobPosting } = fakeProvider(async () => reply());
+    const { record } = await extractPosting(fixturePage(CALYPTUS), provider);
+    // As stored before the prompt asked for visa sponsorship.
+    const stored = (await db.jobs.get(record.id))!;
+    await db.jobs.update(record.id, { llm: { ...stored.llm!, promptVersion: undefined } });
+
+    const again = await extractPosting(fixturePage(CALYPTUS), provider);
+
+    expect(again.llm).toEqual({ state: 'done' });
+    expect(extractJobPosting).toHaveBeenCalledTimes(2);
+    expect((await db.jobs.get(record.id))?.llm?.promptVersion).toBe(POSTING_PROMPT_VERSION);
   });
 
   it('counts a candidate once per posting that mentions it', async () => {

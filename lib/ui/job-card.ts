@@ -92,7 +92,9 @@ export function renderJobCard(record: JobRecordDraft, { outcome = 'new', score =
   const metaItems = [
     record.salaryText ?? null,
     record.employmentType ?? null,
+    record.workArrangement ?? null,
     record.seniority ?? null,
+    record.visaSponsorship ? (record.visaSponsorship.status === 'offered' ? 'visa sponsorship' : 'no visa sponsorship') : null,
     record.sourcePlatform,
     record.postedDate ? `posted ${record.postedDate}` : null,
     `${Math.round(record.extractionConfidence * 100)}% confidence`,
@@ -158,7 +160,7 @@ export function renderJobCard(record: JobRecordDraft, { outcome = 'new', score =
 const FIELD_LABELS = { title: 'Title', company: 'Company', location: 'Location' } as const;
 
 /** What reconciling the page and the full read involved (design doc, "Clash rules"). */
-function mergeNotes(record: JobRecordDraft): HTMLElement[] {
+export function mergeNotes(record: JobRecordDraft): HTMLElement[] {
   const notes = record.extractionNotes;
   if (!record.llm || !notes) return [element('p', 'hint', 'Read by CeeCee’s own rules only.')];
 

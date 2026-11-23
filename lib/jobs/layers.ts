@@ -48,6 +48,8 @@ export function ruleBasedLayer<T extends JobRecordDraft>(job: T, activeEntries: 
     postedDate: page.postedDate ?? undefined,
     employmentType: undefined,
     seniority: undefined,
+    workArrangement: undefined,
+    visaSponsorship: undefined,
     salaryText: undefined,
     salaryRange: undefined,
     hardRequirements: [],

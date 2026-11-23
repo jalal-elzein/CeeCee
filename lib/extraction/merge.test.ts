@@ -146,6 +146,17 @@ describe('mergeExtraction: fields', () => {
     expect(merged).toMatchObject({ employmentType: 'Full-time', seniority: 'Mid', salaryText: '£60k–£70k', salaryRange: { min: 60000, max: 70000, currency: 'GBP' } });
   });
 
+  it('keeps visa sponsorship only when its evidence is in the posting', () => {
+    const grounded = merge(llm({ fields: { ...noFields, visaSponsorship: { status: 'offered', evidence: 'We build data platforms' } } }));
+    expect(grounded.visaSponsorship).toEqual({ status: 'offered', evidence: 'We build data platforms' });
+    const invented = merge(llm({ fields: { ...noFields, visaSponsorship: { status: 'offered', evidence: 'Visa sponsorship available' } } }));
+    expect(invented.visaSponsorship).toBeUndefined();
+  });
+
+  it('takes the work arrangement from the LLM', () => {
+    expect(merge(llm({ fields: { ...noFields, workArrangement: 'remote' } })).workArrangement).toBe('remote');
+  });
+
   it('lowers confidence for each disagreement', () => {
     const agreed = merge(llm()).extractionConfidence;
     const disagreed = merge(llm({ fields: { ...noFields, title: 'Something Else Entirely' } })).extractionConfidence;

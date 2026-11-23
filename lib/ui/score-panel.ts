@@ -48,7 +48,7 @@ function scoreFigure(value: string, caption: string, variant?: 'secondary'): HTM
   return figure;
 }
 
-function verdictText(score: Score): string {
+export function verdictText(score: Score): string {
   if (score.verdict) return 'Worth applying';
   if (score.hardRequirements.some((result) => result.outcome === 'fail')) return 'Fails a hard requirement';
   return `Below ${Math.round(VERDICT_THRESHOLD * 100)}%`;

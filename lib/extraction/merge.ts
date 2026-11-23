@@ -216,6 +216,9 @@ export function mergeExtraction(input: MergeInput): JobRecordDraft {
   const { requirements, ungrounded: ungroundedRequirements } = mergeHardRequirements(ruleBased, llm);
 
   const salary = llm?.fields.salary ?? null;
+  // Like a hard requirement, visa sponsorship stands only if its evidence is in the posting.
+  const visa = llm?.fields.visaSponsorship ?? null;
+  const visaSponsorship = visa && locateAll(ruleBased.rawDescription, visa.evidence).length > 0 ? visa : undefined;
   const merged: JobRecordDraft = {
     ...ruleBased,
     title,
@@ -224,6 +227,8 @@ export function mergeExtraction(input: MergeInput): JobRecordDraft {
     postedDate: page.postedDate ?? undefined,
     employmentType: llm?.fields.employmentType ?? undefined,
     seniority: llm?.fields.seniority ?? undefined,
+    workArrangement: llm?.fields.workArrangement ?? undefined,
+    visaSponsorship,
     salaryText: salary?.text,
     salaryRange: salary
       ? {

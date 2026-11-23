@@ -201,7 +201,7 @@ Reliance on the least reliable component shrinks with use: as the taxonomy fills
 **Merging the two passes.** Each pass's output is kept as its own layer and the job record shown everywhere is derived from them by one pure merge function, rather than one pass overwriting the other:
 
 - *Rule-based layer* — never stored as such for terms: the deterministic matcher re-runs over the stored description whenever needed, since it's cheap. Fields read from the page (title, company, location, posted date) are stored, because the page isn't.
-- *LLM layer* — stored as returned (after schema validation) under the job, with the content hash and model that produced it. This is the extraction cache: a posting whose content hash matches its stored LLM layer never calls the model again.
+- *LLM layer* — stored as returned (after schema validation) under the job, with the content hash, prompt version and model that produced it. This is the extraction cache: a posting whose content hash and prompt version match its stored LLM layer never calls the model again. The prompt version is part of the key because a read from an older prompt lacks whatever was asked for since (work arrangement and visa sponsorship were added in version 2), so saved postings pick new fields up the next time they're extracted.
 - *User layer* — reserved for manual corrections later; it will sit on top (user > LLM > rule-based).
 
 Because the merge is pure, any taxonomy change (promotion, a seed update, a new target job) re-matches every stored description and re-merges it with its stored LLM layer before re-scoring — no model calls — so vocabulary learned later reaches postings saved earlier.
@@ -220,7 +220,7 @@ Because the merge is pure, any taxonomy change (promotion, a seed update, a new 
 | LLM term matches a taxonomy entry the matcher skipped for case ("spark" in lowercase) | Resolve it — case sensitivity exists because the matcher lacks context, and the model has it |
 | Section of an LLM term | Always from segmentation, by offset; the model never labels sections |
 | Title, company or location differ between passes | Rule-based wins, the LLM fills only blanks; the disagreement is shown in the extraction details and lowers confidence |
-| Fields only the LLM provides (salary, employment type, seniority) | From the LLM; salary must appear verbatim in the posting, seniority may be inferred |
+| Fields only the LLM provides (salary, employment type, seniority, work arrangement, visa sponsorship) | From the LLM; salary and the visa-sponsorship quote must appear verbatim in the posting, seniority and work arrangement may be inferred |
 | Two values for one hard-requirement dimension | Keep the most lenient minimum; certification and clearance sets are unioned |
 | A hard requirement's minimum whose evidence quote sits in a preferred section | Demoted to preferred |
 
@@ -317,6 +317,8 @@ Three things are kept structurally separate because they have different lifecycl
 **Dedup is deliberately minimal.** Duplicate jobs are a cosmetic annoyance in a personal tracker, not a correctness problem, so this gets two deterministic rules and nothing more: canonicalize the URL (strip tracking params, lowercase host, drop fragment and trailing slash), and compare an exact hash of the normalized description scoped to the same company. Both run at write time and neither can produce a wrong merge. Platform job-ID parsing, JSON-LD identifiers, fuzzy company+title+location matching and LLM adjudication are all deferred until duplicates actually become annoying in practice. Because `job_id` is opaque, adding any of them later changes how `job_sources` is populated rather than requiring a migration.
 
 **Collections are a join table, not a field on the job.** A job belongs to many lists simultaneously ("MLOps jobs" and "dream jobs"), so it cannot be a column. This is also why it belongs in the MVP: two small tables and a filtered query, with no backfill cost either way — there is no reason to defer it.
+
+**"Saved" is a built-in collection.** Every extraction is stored, so saving marks the jobs the user cares about rather than creating them. Making it a collection — one that can't be renamed or deleted — keeps it with the rest of the user's organization and off the job record, which re-extraction overwrites. The job list opens on Saved, with Applied and All extracted alongside, so nothing extracted is ever hidden for good. Deleting a job removes everything tracked about it and recounts the candidate terms it mentioned.
 
 **Applications are separate from jobs, zero-or-one.** Most tracked jobs never become applications, and an application carries state the posting does not have. Separating them means saving 200 interesting jobs doesn't create 200 empty application records, and re-extraction can overwrite a job freely without touching application history.
 

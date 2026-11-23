@@ -22,12 +22,25 @@ export interface HardRequirement {
   evidence?: string;
 }
 
+export type WorkArrangement = 'remote' | 'hybrid' | 'on-site';
+
+/** Whether the employer sponsors work visas, in the posting's own words. */
+export interface VisaSponsorship {
+  status: 'offered' | 'not-offered';
+  /** Must appear verbatim in the posting; grounded at merge time like hard requirements. */
+  evidence: string;
+}
+
 export interface LlmFields {
   title: string | null;
   company: string | null;
   location: string | null;
   employmentType: string | null;
   seniority: string | null;
+  /** May be inferred, like seniority. Absent on reads made before it was asked for. */
+  workArrangement?: WorkArrangement | null;
+  /** Null when the posting doesn't mention it. Absent on reads made before it was asked for. */
+  visaSponsorship?: VisaSponsorship | null;
   /** `text` appears verbatim in the posting; the numbers are the model's reading of it. */
   salary: { text: string; min: number | null; max: number | null; currency: string | null } | null;
 }
@@ -42,6 +55,12 @@ export interface LlmFields {
 export interface LlmExtraction {
   /** The `JobRecord.contentHash` this was produced from. A match is a cache hit. */
   contentHash: string;
+  /**
+   * The extraction prompt's version. A read from an older prompt is stale
+   * even for unchanged text — it lacks whatever was added since — so it
+   * misses the cache. Absent means version 1.
+   */
+  promptVersion?: number;
   model: string;
   extractedAt: number;
   /** Skill-like terms, verbatim as the model copied them. */
@@ -99,6 +118,9 @@ export interface JobRecord {
   salaryRange?: { min?: number; max?: number; currency?: string };
   /** The salary as the posting wrote it. */
   salaryText?: string;
+  workArrangement?: WorkArrangement;
+  /** Only when the posting mentions it, with evidence found in the posting. */
+  visaSponsorship?: VisaSponsorship;
   sourceUrl: string;
   sourcePlatform?: string;
   postedDate?: string;

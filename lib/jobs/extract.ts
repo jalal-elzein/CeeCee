@@ -4,6 +4,7 @@ import { buildJobRecord, type JobRecordDraft } from '@/lib/extraction/pipeline';
 import type { ReadablePage } from '@/lib/extraction/readable-page';
 import { segmentPosting } from '@/lib/extraction/segmentation';
 import { getActiveProvider, LlmError, type LlmErrorKind, type LlmProvider } from '@/lib/providers';
+import { POSTING_PROMPT_VERSION } from '@/lib/providers/posting-extraction';
 import { changedTaxonomy, promoteCandidates, type PromotionSummary } from '@/lib/taxonomy/promotion';
 import { mergeAndStore, refreshAllJobs, ruleBasedLayer, TermResolver } from './layers';
 import { saveExtractedJob, type ExtractOutcome } from './store';
@@ -69,6 +70,7 @@ async function readWithLlm(provider: LlmProvider, draft: JobRecordDraft, content
     .then(
       (reply): LlmExtraction => ({
         contentHash,
+        promptVersion: POSTING_PROMPT_VERSION,
         model: reply.model,
         extractedAt: Date.now(),
         terms: reply.terms,
@@ -106,7 +108,9 @@ export async function extractPosting(page: ReadablePage, provider: LlmProvider =
 
   let llm: LlmExtraction | null = null;
   let status: LlmStatus;
-  if (saved?.llm && saved.llm.contentHash === saved.contentHash) {
+  // A cache hit needs the same text and the same prompt: a read from an older
+  // prompt lacks fields added since (visa sponsorship, say), so it's redone.
+  if (saved?.llm && saved.llm.contentHash === saved.contentHash && (saved.llm.promptVersion ?? 1) === POSTING_PROMPT_VERSION) {
     llm = saved.llm;
     status = { state: 'cached' };
   } else {

@@ -59,6 +59,25 @@ describe('parsePostingReply', () => {
     expect(parsed?.fields).toMatchObject({ title: 'Data Engineer', salary: { text: '£60k', min: 60000, max: null, currency: 'GBP' } });
   });
 
+  it('reads work arrangement and visa sponsorship', () => {
+    const parsed = parsePostingReply(
+      JSON.stringify({
+        terms: [],
+        hardRequirements: [],
+        fields: { workArrangement: 'Hybrid (3 days in office)', visaSponsorship: { status: 'not-offered', evidence: 'We cannot sponsor visas' } },
+      }),
+    );
+    expect(parsed?.fields).toMatchObject({ workArrangement: 'hybrid', visaSponsorship: { status: 'not-offered', evidence: 'We cannot sponsor visas' } });
+  });
+
+  it('drops visa sponsorship without evidence or a clear answer', () => {
+    const fields = (visaSponsorship: unknown) =>
+      parsePostingReply(JSON.stringify({ terms: [], hardRequirements: [], fields: { visaSponsorship } }))?.fields.visaSponsorship;
+    expect(fields({ status: 'offered' })).toBeNull();
+    expect(fields({ status: 'maybe', evidence: 'Visa support may be available' })).toBeNull();
+    expect(fields({ status: true, evidence: 'Visa sponsorship available' })).toEqual({ status: 'offered', evidence: 'Visa sponsorship available' });
+  });
+
   it('reads education however it is written', () => {
     expect(['bachelor', "Bachelor's degree", 'BSc', 'MSc', 'PhD', 'high school', 'astrophysics'].map(normalizeEducation)).toEqual([
       'bachelor',
