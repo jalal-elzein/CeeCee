@@ -1,11 +1,14 @@
 import { db } from '@/lib/db';
 import { buildJobRecord, type JobRecordDraft } from '@/lib/extraction/pipeline';
 import type { ReadablePage } from '@/lib/extraction/readable-page';
+import { saveExtractedJob, type ExtractOutcome } from '@/lib/jobs/store';
 
 /** How long to wait for the injected script to report back before giving up. */
 const PAGE_READ_TIMEOUT_MS = 15_000;
 
-export type ExtractResponse = { ok: true; record: JobRecordDraft } | { ok: false; error: string };
+export type ExtractResponse =
+  | { ok: true; record: JobRecordDraft; outcome: ExtractOutcome }
+  | { ok: false; error: string };
 
 // Background service worker: orchestrates extraction. Owns the only call
 // site for injecting the extractor script and (from the LLM pass on) the
@@ -62,6 +65,16 @@ export default defineBackground(() => {
     if (!page) return { ok: false, error: "Couldn't find a job posting on this page." };
 
     const entries = await db.taxonomyEntries.where('status').equals('active').toArray();
-    return { ok: true, record: buildJobRecord({ page, entries }) };
+    const draft = buildJobRecord({ page, entries });
+
+    // A storage failure shouldn't cost the user the extraction they're
+    // looking at (design doc, "every failure degrades to something actionable").
+    try {
+      const { record, outcome } = await saveExtractedJob(draft);
+      return { ok: true, record, outcome };
+    } catch (error) {
+      console.error('[ceecee] saving the extraction failed', error);
+      return { ok: true, record: draft, outcome: 'unsaved' };
+    }
   }
 });

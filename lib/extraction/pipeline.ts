@@ -25,11 +25,8 @@ export interface BuildJobRecordInput {
   extractedAt?: number;
 }
 
-export interface JobRecordDraft extends Omit<JobRecord, 'company' | 'title'> {
-  /** Null until something identifies it — never guessed, so the card can say it's missing. */
-  title: string | null;
-  company: string | null;
-}
+/** A job record as extracted, before it's saved. The content hash is assigned at save time (lib/jobs/store.ts). */
+export type JobRecordDraft = Omit<JobRecord, 'contentHash'>;
 
 function toTermSection(kind: SectionKind): TermSection {
   return TERM_BEARING_SECTIONS.includes(kind) && kind !== 'about' && kind !== 'benefits' ? (kind as TermSection) : 'other';

@@ -40,8 +40,9 @@ export interface ExtractedTerm {
 export interface JobRecord {
   /** Opaque UUID/nanoid — never derived from the URL. See design doc, "Decision — the job ID is opaque and stable." */
   id: string;
-  title: string;
-  company: string;
+  /** Null until something identifies it — never guessed, so the card can say it's missing. */
+  title: string | null;
+  company: string | null;
   location?: string;
   employmentType?: string;
   seniority?: string;
@@ -65,12 +66,20 @@ export interface JobRecord {
   extractionConfidence: number;
   extractionTimestamp: number;
   firstSeenAt: number;
+  /**
+   * SHA-256 of `rawDescription` with whitespace collapsed. Detects an
+   * unchanged posting on revisit (the extraction cache) and, scoped to
+   * `company`, the same posting reached from a different URL.
+   */
+  contentHash: string;
 }
 
 export interface JobSource {
   id?: number;
   /** Hash of the canonicalized URL (tracking params stripped, host lowercased, no fragment/trailing slash). */
   urlHash: string;
+  /** The URL that was hashed, kept so the source can be shown and the rule audited. */
+  canonicalUrl: string;
   platform?: string;
   jobId: string;
 }

@@ -29,7 +29,7 @@ extractButton.addEventListener('click', async () => {
     const response: ExtractResponse = await browser.runtime.sendMessage({ type: 'ceecee:extract' });
     if (response?.ok) {
       statusEl.textContent = '';
-      resultEl.append(renderJobCard(response.record));
+      resultEl.append(renderJobCard(response.record, response.outcome));
     } else {
       statusEl.textContent = response?.error ?? 'Extraction failed.';
     }

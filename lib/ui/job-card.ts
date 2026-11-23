@@ -1,5 +1,6 @@
 import type { JobSection } from '@/lib/db';
 import type { JobRecordDraft } from '@/lib/extraction/pipeline';
+import type { ExtractOutcome } from '@/lib/jobs/store';
 
 /**
  * Renders an extracted posting. Built as a pure function so it can be
@@ -43,7 +44,15 @@ function countTerms(record: JobRecordDraft): { surfaceForm: string; count: numbe
   return [...counts.values()].sort((a, b) => b.count - a.count || a.surfaceForm.localeCompare(b.surfaceForm));
 }
 
-export function renderJobCard(record: JobRecordDraft): HTMLElement {
+/** What the card says about this posting's history; nothing for a first sighting. */
+function historyNote(record: JobRecordDraft, outcome: ExtractOutcome): string | null {
+  const firstSeen = new Date(record.firstSeenAt).toISOString().slice(0, 10);
+  if (outcome === 'unchanged') return `seen before · ${firstSeen}`;
+  if (outcome === 'updated') return `seen ${firstSeen} · edited since`;
+  return null;
+}
+
+export function renderJobCard(record: JobRecordDraft, outcome: ExtractOutcome = 'new'): HTMLElement {
   const card = element('article', 'job-card');
 
   card.append(element('h2', 'job-title', record.title ?? 'Untitled posting'));
@@ -56,9 +65,14 @@ export function renderJobCard(record: JobRecordDraft): HTMLElement {
     record.sourcePlatform,
     record.postedDate ? `posted ${record.postedDate}` : null,
     `${Math.round(record.extractionConfidence * 100)}% confidence`,
+    historyNote(record, outcome),
   ].filter((item): item is string => Boolean(item));
   for (const item of metaItems) meta.append(element('li', undefined, item));
   card.append(meta);
+
+  if (outcome === 'unsaved') {
+    card.append(element('p', 'job-warning', "Couldn't save this job, so it won't appear in your list. Try extracting again."));
+  }
 
   // Low-confidence extractions stay visible and labelled rather than being
   // quietly presented as complete.

@@ -47,6 +47,15 @@ class CeeCeeDatabase extends Dexie {
       answerLibrary: '++id, normalizedQuestion',
       userProfile: 'id',
     });
+
+    // Saving extractions: the compound index finds the same posting reached
+    // from a new URL (same company + description hash), and a URL can only
+    // ever be one job's source. No upgrade function: nothing wrote to either
+    // table before this version.
+    this.version(2).stores({
+      jobs: 'id, sourceUrl, company, extractionTimestamp, *resolvedEntryIds, [company+contentHash]',
+      jobSources: '++id, &urlHash, jobId',
+    });
   }
 }
 

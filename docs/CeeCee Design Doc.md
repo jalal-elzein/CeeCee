@@ -35,8 +35,8 @@ The original feature list is regrouped below by what unlocks the core loop first
 
 - Settings: paste a Groq API key, stored locally
 - Extract job info from a posting on manual trigger (user clicks the extension icon)
-- Taxonomy layer: O\*NET seeding from target job titles, alias resolution, automatic promotion of terms seen in 3+ postings
-- Compute a match score (keyword/alias overlap between the user's profile and the job's requirements) and an application verdict (pass/fail on hard requirements, combined with an 80% match-score threshold — see Hard Requirements & the Verdict)
+- Taxonomy layer: O\*NET seeding from target job titles, a curated seed of substitution groups and the entries O\*NET lacks, alias resolution, automatic promotion of terms seen in 3+ postings
+- Compute a match score (keyword/alias overlap between the user's profile and the job's requirements, with partial credit for curated substitutes such as Azure for AWS) and an application verdict (pass/fail on hard requirements, combined with an 80% match-score threshold — see Hard Requirements & the Verdict)
 - User profile settings: tools, credentials, methods, domain knowledge, education, YOE, clearances, target job titles
 - Manual tracking: save a job I like, mark a job as applied, file jobs into user-created collections ("MLOps jobs", "dream jobs")
 - A single list view of tracked jobs with the match score and application verdict visible
@@ -80,7 +80,7 @@ IndexedDB comfortably handles the expected scale here: browsers typically grant 
 
 **Decision — cache extractions by URL + content hash.** Re-visiting a posting, or a teammate visiting the same URL, should not re-trigger an LLM call. Cache is checked before any extraction call; this is also what keeps the "answer in under 5 seconds" metric achievable on repeat views.
 
-**Decision — match score is exact keyword overlap, not semantic similarity; "application verdict" is a separate boolean.** The percentage a user sees is the share of the job's extracted terms in the hard categories (Tool, Credential, Method, Domain — after alias resolution) that appear in the user's profile — exact/alias matches only, no embedding-based "close enough" scoring. Companies are typically filtering on exact stack keywords, so semantic similarity would risk showing false confidence on skills the user doesn't actually have. Hard requirements (YOE, education, clearance, certifications) are evaluated separately as pass/fail and are not part of the percentage. The **application verdict** is a boolean, true only when all hard requirements pass AND the match score is ≥ 80%. The UI shows both: the score (with which keywords matched/missed) and the verdict (with which hard requirement, if any, failed it).
+**Decision — match score is keyword overlap with curated substitutes, not semantic similarity; "application verdict" is a separate boolean.** The percentage a user sees is computed over the job's extracted terms in the hard categories (Tool, Credential, Method, Domain — after alias resolution). An exact or alias match earns full credit, as does a component of the requested product (SageMaker when the job asks for AWS); a match through a curated **substitution group** (the user lists AWS, the job asks for Azure) earns half credit; anything else earns none. There is still no embedding-based "close enough" scoring: companies typically filter on exact stack keywords, so inferred similarity would risk showing false confidence on skills the user doesn't actually have. Substitution is different in kind — an explicit, reviewable list of interchangeable alternatives, deterministic and recomputable like the rest of the taxonomy (see Substitution groups under Taxonomy & Extraction). Hard requirements (YOE, education, clearance, certifications) are evaluated separately as pass/fail and are not part of the percentage. The **application verdict** is a boolean, true only when all hard requirements pass AND the match score — substitutes included at their partial weight — is ≥ 80%. The UI shows both: the score (with which keywords matched, which were met only by a substitute, and which were missed) and the verdict (with which hard requirement, if any, failed it).
 
 **Decision — extraction is lossless; the taxonomy is a derived layer.** Skill terms are stored verbatim at extraction time with no vocabulary filtering, and resolution to a canonical taxonomy entry happens at scoring time. Scores are therefore recomputable rather than frozen, so growing the vocabulary re-scores the whole corpus consistently instead of splitting history into before and after. This is the design decision the market-analysis and coaching features depend on; Taxonomy & Extraction covers it in full.
 
@@ -106,7 +106,7 @@ IndexedDB comfortably handles the expected scale here: browsers typically grant 
 | Content extraction | Mozilla Readability + Turndown | Readability isolates the main article/posting content agnostic of site layout; Turndown converts to Markdown, which is cheaper and more reliable for the LLM to parse than raw HTML |
 | LLM provider | Groq API by default, behind a provider interface | Fast inference for a snappy extraction/scoring loop; the interface leaves room for Ollama (local), Claude, or OpenAI as alternate providers |
 | Taxonomy seed data | O\*NET Technology Skills + Skills/Knowledge/Abilities/Tools, preprocessed and bundled with the extension | Public-domain US government data covering \~900 occupations across all industries, with Hot Technology and In Demand demand signals. Bundled rather than called live: the Web Services API needs credentials, and any key shipped in an extension is readable by anyone who installs it. Also keeps setup offline-capable and deterministic. Licence/attribution terms to be confirmed before shipping. |
-| Embeddings (not in MVP) | Not used | Match score is exact keyword/alias overlap, not semantic similarity (see Architecture). Kept as a possible option for the Phase 3 "similar jobs" auto-tracking feature only if keyword overlap proves too blunt there. |
+| Embeddings (not in MVP) | Not used | Match score is keyword/alias overlap plus curated substitution groups, not semantic similarity (see Architecture). Kept as a possible option for the Phase 3 "similar jobs" auto-tracking feature only if keyword overlap proves too blunt there. |
 | Testing | Vitest (unit) + Playwright (e2e against real job board pages) | Extraction correctness needs testing against actual page structures, not just mocked HTML |
 
 No model training or ML pipeline is needed for this project — matching and extraction lean on hosted LLM calls plus deterministic keyword/rule-based scoring, not a custom-trained model, so there's no training data or model-serving infrastructure to stand up.
@@ -117,7 +117,7 @@ No model training or ML pipeline is needed for this project — matching and ext
 
 **User profile:** skills and tools, credentials, methods, domain knowledge, education, years of experience, clearances, target job titles, target industries — entered as free text with autocomplete against the taxonomy, editable anytime. Onboarding presents the full form but almost every field is optional — the user is never forced to disclose anything, and blank fields make the corresponding requirements unevaluable rather than failed. Target job titles are the one field that materially affects setup, since they drive the initial taxonomy seed.
 
-**Alias mapping and vocabulary:** handled by the versioned taxonomy layer described in Taxonomy & Extraction — seeded from O\*NET against the user's target occupations, grown automatically by promoting terms seen in 3 or more postings, and applied to stored raw terms at scoring time rather than at extraction time.
+**Alias mapping, substitution and vocabulary:** handled by the versioned taxonomy layer described in Taxonomy & Extraction — seeded from O\*NET against the user's target occupations plus a curated seed of substitution groups, grown automatically by promoting terms seen in 3 or more postings, and applied to stored raw terms at scoring time rather than at extraction time.
 
 **Evaluation dataset:** no training data is required since no model is being trained. A small benchmark of \~50–100 real postings with hand-labeled expected extractions (and expected match scores against a couple of sample profiles) is needed to validate extraction accuracy and catch regressions as prompts/schemas change.
 
@@ -147,19 +147,44 @@ Language, framework, platform and cloud collapse into Tool with an optional `sub
 
 **Tool is for named entities; Domain is for bodies of knowledge.** PyTorch, AWS and W&B are Tools — proper nouns, which makes them easier to extract, easier to alias, and the category O\*NET seeds directly. Machine learning, computer vision, time-series and causal inference are Domains: real requirements that tie to no named product, and which need more alias entries because they are written many ways.
 
-**Domain is flat — no parent/child relation.** "Computer vision" does not partially match a profile that says "machine learning"; matching stays exact, consistent with the scoring decision. Precision comes from data entry instead: profile autocomplete suggests specific subdomains when a broad term is typed, which makes the profile sharper without introducing a hierarchy to populate or a "close enough" match rule.
+**Domain is flat — no parent/child relation.** "Computer vision" does not partially match a profile that says "machine learning": a broad area does not satisfy a specific one or vice versa, and substitution groups (below) are sets of peers, never a hierarchy. The one parent/child relation in the taxonomy — product components, below — applies to Tools only, where "part of" is a fact about a product rather than a judgement about how knowledge areas nest. Precision comes from data entry instead: profile autocomplete suggests specific subdomains when a broad term is typed, which makes the profile sharper without introducing a hierarchy to populate or a "close enough" match rule.
 
-**Only the Interpersonal boundary affects the score.** Tool, Credential, Method and Domain are all inside the scoring set, so filing a term under Method rather than Domain changes which heading it appears under in the UI and nothing numerically. Only the line between Interpersonal and everything else needs to be drawn tightly. The working test: Method is a prescribed way of working an organization adopts ("we're an Agile shop", "we're HACCP-certified"); Domain is a body of knowledge a person holds.
+**Only the Interpersonal boundary affects the score among categories.** Tool, Credential, Method and Domain are all inside the scoring set, so filing a term under Method rather than Domain changes which heading it appears under in the UI and nothing numerically. Only the line between Interpersonal and everything else needs to be drawn tightly. The working test: Method is a prescribed way of working an organization adopts ("we're an Agile shop", "we're HACCP-certified"); Domain is a body of knowledge a person holds. Substitution group membership, by contrast, does change the number, which is why groups are curated and reviewable rather than inferred.
 
 **Scoring uses categories, or the percentage is meaningless.** If `communication skills` and `fast-paced environment` land in the same bucket as `Kubernetes`, they inflate the denominator and the 80% verdict threshold stops meaning anything. The headline score is computed over the hard categories (Tool, Credential, Method, Domain) only.
 
+**Substitution groups.** Some terms are interchangeable alternatives rather than the same thing: AWS, GCP and Azure; PyTorch and TensorFlow; Qdrant, Weaviate and Pinecone. A user with AWS experience is a credible candidate for an Azure role in a way that a user with no orchestration experience is not for a Kubernetes role, and exact-only matching scores the two cases identically. The taxonomy therefore distinguishes three relations between terms:
+
+| Relation | Example | Credit |
+| --- | --- | --- |
+| Alias — the same thing | `k8s` → Kubernetes | Full |
+| Component — part of the requested product | SageMaker or EC2 for AWS | Full |
+| Substitute — members of one substitution group | Azure for AWS, Pinecone for Qdrant | Half (0.5) |
+| Unrelated | — | None |
+
+A group is a flat set of peers within a single category, not a tree; the product-component relation is modelled separately (see Components satisfy their product). An entry may belong to more than one group (Elasticsearch is both a search engine and a vector store). Group changes bump the taxonomy version and re-score the corpus, exactly like vocabulary growth.
+
+*Granularity is the whole game.* The test for putting X and Y in a group: a hiring manager who asked for X would accept Y with weeks, not months, of ramp-up. Cloud providers, deep-learning frameworks and vector databases pass. "Databases" fails — Postgres, MongoDB and Redis are not interchangeable — and splits into relational, document and key-value. "Programming languages" fails outright. Groups that are too broad inflate every score and quietly break the 80% threshold, which is the false-confidence failure the scoring decision exists to prevent.
+
+*Scoring is per requirement, not per term.* Postings routinely list alternatives ("AWS, GCP or Azure"), and scoring each term independently would under-credit a user who has one of them (1 + 0.5 + 0.5 out of 3). So before scoring, the job's terms that share a group within the same section collapse into a single requirement. That requirement earns full credit if the user has any member the job named (or a component of one), half credit if the user has only a group member the job didn't name (or a component of one), and nothing otherwise. This deliberately ignores the rarer "both PyTorch and TensorFlow" phrasing: a user who knows one of two interchangeable tools is close enough to the other that splitting the requirement isn't worth detecting the phrasing. Requirements met only by a substitute are shown as such on the card ("Azure — ≈ you have AWS"), never folded silently into the matched list.
+
+*O\*NET's software categories are not substitution groups.* They were checked and are unusable for this: AWS is filed under "Data base user interface and query software", Azure under "Development environment software" and Google Cloud under "Cloud-based management software", while vector databases are absent entirely. They remain display-only `subtype` values, as before.
+
+**Components satisfy their product.** Platforms are asked for by name ("AWS", "Azure", "Databricks") but experience is usually listed by service ("SageMaker", "EC2", "Azure Data Factory"). A Tool entry can therefore name the product(s) it is part of, and a user who lists a component fully satisfies a requirement for the whole: SageMaker counts as AWS. The relation is followed upward through any number of levels, and composes with substitution at most once — SageMaker against an Azure requirement goes SageMaker → AWS (component, full) → Azure (substitute, half) for half credit. It does not run downward: listing AWS earns nothing toward a SageMaker requirement, since experience with a platform says little about any particular service on it. An entry can be part of more than one product (Azure Databricks is part of both Azure and Databricks).
+
+Unlike substitution, "part of" is a fact about a product rather than a judgement call, so the LLM's proposed parent is applied automatically at promotion when that parent is already in the taxonomy, and the user can remove it. The curated seed covers the major platforms' services up front.
+
 **Seeding from O\*NET.** At setup the user enters a few target job titles; CeeCee matches them to the closest O\*NET occupations and aggregates those occupations' technology skills — including the Hot Technology and In Demand designations, which flag what employers most frequently ask for — into a starting taxonomy. This scopes the initial vocabulary to the user's actual market rather than dumping a generic 30,000-skill list on them, and it works outside tech: O\*NET covers roughly 900 occupations across every industry. O\*NET's per-occupation technology lists cover software and tools only, so the separate Skills, Knowledge, Abilities and Tools elements are pulled to seed the non-Tool categories — which matters most for professions where software is a small part of the picture.
 
-**Growth by automatic promotion.** Every extraction contributes candidate terms. An unrecognized term is recorded with an occurrence count, and once it appears in 3 or more distinct postings it is promoted into the active taxonomy automatically, with the LLM proposing a canonical form and alias links at promotion time only. The threshold is a flat count rather than relative to corpus size: specialized, legacy and emerging technologies are low-frequency by nature, and a relative threshold would systematically suppress exactly the signal the market analysis exists to surface.
+**Curated seed alongside O\*NET.** O\*NET supplies no substitution groups, lags fast-moving tooling (no vector databases), and names tools in ways postings don't ("Amazon Web Services AWS software", "IBM Terraform"). A hand-reviewed seed file, bundled with the extension the same way as the O\*NET snapshot, fills all three gaps: roughly a hundred substitution groups for common families (cloud providers, deep-learning frameworks, vector databases, relational databases, data warehouses, infrastructure-as-code, CI/CD, container orchestration, BI tools, agile frameworks, and so on), the entries those groups need that O\*NET lacks, component links from the major platforms' services to the platform (SageMaker → AWS), and aliases mapping O\*NET's names to the forms postings actually use. It is drafted with LLM help, reviewed by hand, committed, and covered by regression tests, so its contents are as deterministic as the matching that uses them.
+
+**Growth by automatic promotion.** Every extraction contributes candidate terms. An unrecognized term is recorded with an occurrence count, and once it appears in 3 or more distinct postings it is promoted into the active taxonomy automatically, with the LLM proposing a canonical form, alias links, substitution group membership and the product it is a component of (if any) at promotion time only. Joining an existing group is applied automatically; a *new* group is only proposed and waits for the user to accept it, because a bad group inflates scores silently, where a bad alias or category does not. The threshold is a flat count rather than relative to corpus size: specialized, legacy and emerging technologies are low-frequency by nature, and a relative threshold would systematically suppress exactly the signal the market analysis exists to surface.
 
 This loop is what removes the burden of knowing the market in advance. If the user is browsing platform engineering roles and Pulumi appears across their postings, it enters their taxonomy on its own and surfaces in the Phase 3 coaching feature as an in-demand skill they're missing. The corpus is the market analysis — and it's scoped to the jobs they are actually looking at.
 
 **Profile entry is free-text, not pool-picking.** The user types; autocomplete nudges toward canonical forms; anything unrecognized is accepted and stored raw, becoming a candidate like any other. The user is never blocked by gaps in the vocabulary.
+
+**Groups are user-editable.** Interchangeability is partly a judgement call, so Settings lets the user move a term between groups, merge or split groups, accept or reject proposed ones, and add or remove component links ("Postgres and MySQL aren't equivalent for the roles I want"). Edits are stored with `source: user` and win over curated and LLM-proposed membership, and like any group change they trigger a re-score.
 
 **Extraction pipeline.**
 
@@ -167,7 +192,7 @@ This loop is what removes the burden of knowing the market in advance. If the us
 2. **Deterministic pass.** Every term already in the taxonomy (canonical forms and aliases) is found by exact string matching, longest-match-wins so `machine learning` doesn't fragment into `learning`. No model call, fully reliable.
 3. **LLM discovery pass.** The model's only job is finding terms not already known — not normalizing, not categorizing. Combining those jobs is what tempts a model to rewrite `k8s` into something it prefers or invent a plausible-sounding skill.
 4. **Span grounding.** Each returned term must be a verbatim substring of the input with a character offset, verified programmatically; anything that fails is dropped before storage. This removes hallucination structurally rather than by prompt instruction, and the offsets are reused to highlight matches in the UI.
-5. **Categorize at promotion, not per job.** A term's category is a property of the term, so classification happens once per promoted candidate — dozens of calls total, not one per extraction. Seeds arrive pre-categorized (O\*NET technology entries are Tools by construction), and the posting context that surfaced a candidate disambiguates most cases.
+5. **Categorize and group at promotion, not per job.** A term's category and substitution groups are properties of the term, so classification happens once per promoted candidate — dozens of calls total, not one per extraction. Seeds arrive pre-categorized (O\*NET technology entries are Tools by construction), and the posting context that surfaced a candidate disambiguates most cases.
 
 Reliance on the least reliable component shrinks with use: as the taxonomy fills out, more of each posting is resolved by step 2 and less by step 3.
 
@@ -177,10 +202,18 @@ Reliance on the least reliable component shrinks with use: as the taxonomy fills
 TaxonomyEntry
   id, canonical_name, category, subtype?
   aliases[]                 # surface forms that resolve here
-  source: onet | promoted | user
+  group_ids[]               # substitution groups; multiEntry index
+  part_of_ids[]             # Tools only: products this is a component of
+  source: onet | curated | promoted | user
   status: active | candidate
   occurrence_count, first_seen_at
   demand_signal?            # e.g. O*NET hot-technology flag
+  version_added
+
+TaxonomyGroup
+  id, name, category        # one category per group
+  source: curated | llm | user
+  status: active | proposed # proposed groups don't score until accepted
   version_added
 
 JobRecord.extracted_terms[]
@@ -239,7 +272,8 @@ Three things are kept structurally separate because they have different lifecycl
 | `jobs` | The posting: title, company, hard requirements, first seen | Overwritable by re-extraction without touching user data |
 | `job_sources` | URL hash, platform → `job_id` | Many URLs can point at one job; this is where dedup happens (see below) |
 | `extracted_terms` | Verbatim term, offset, section, nullable `entry_id` | Conceptually a child of `jobs`; see storage note below |
-| `taxonomy_entries` | Canonical name, category, status, occurrence count | Active and candidate entries in one table (see Taxonomy & Extraction) |
+| `taxonomy_entries` | Canonical name, category, status, occurrence count, group IDs, part-of IDs | Active and candidate entries in one table (see Taxonomy & Extraction) |
+| `taxonomy_groups` | Substitution group: name, category, source, status | Entries reference groups by ID, many-to-many; added in a new Dexie version block |
 | `scores` | Match score, verdict, `unevaluated[]`, `taxonomy_version` | Own table so a version bump can truncate and rebuild it |
 | `collections` | User-created list: name, sort order | Room for a later `filter_json` to make a list a saved query |
 | `collection_items` | `job_id` + `collection_id` + added timestamp | Join table — a job can be in many lists at once |
@@ -287,7 +321,7 @@ Three things are kept structurally separate because they have different lifecycl
 | Phase | Focus | Key deliverables | Rough duration |
 | --- | --- | --- | --- |
 | 0 — Foundations | Scaffolding | WXT extension scaffold, activeTab manifest, popup shell, API key settings, IndexedDB setup with versioned migrations, LLM provider interface stubbed, O\*NET data preprocessed and bundled | 1–2 weeks |
-| 1 — MVP core loop | Extract → Score → Track | Readability + Turndown segmentation, deterministic term matching, LLM discovery pass with span grounding, taxonomy seeding and promotion, user profile settings, match score + application verdict, extraction caching, manual save/apply list view, collections | 3–5 weeks |
+| 1 — MVP core loop | Extract → Score → Track | Readability + Turndown segmentation, deterministic term matching, LLM discovery pass with span grounding, taxonomy seeding and promotion, curated substitution-group seed, user profile settings, match score (with substitute credit) + application verdict, extraction caching, manual save/apply list view, collections | 3–5 weeks |
 | 2 — Organization | Make tracking useful at volume | Kanban board for interview stages, tailored cover letters, filtering/sorting, DB export, dark mode | 2–3 weeks |
 | 3 — Coaching & application help | Reduce repetitive work | Market/skill-gap coaching, company background checks, auto-tracking rules (similarity + threshold) | 3–4 weeks |
 | 4 — Stretch | Depth for power users | Interview prep (company research, skills quizzes), local LLM support, retrospective match-score analysis | Open-ended |
@@ -306,5 +340,5 @@ Phase 1 is the point at which the product is usable end-to-end (extract, score, 
 - [ ] Define the job-title → O\*NET occupation matching method used at setup (exact title lookup vs. fuzzy match vs. LLM-assisted)
 - [ ] Validate that section segmentation (Requirements / Nice-to-have / Benefits) works across the highest-volume boards, since required-vs-preferred depends on it
 - [ ] Decide how the user is told the taxonomy grew and scores were recomputed, so shifting numbers don't read as a bug
-- [ ] Revisit dedup only if duplicates become annoying in practice — the deterministic rules in Database Schema are deliberately the whole scope for now
+- [ ] Validate the 0.5 substitute weight against the benchmark postings — and whether it should vary by group (cloud providers may be closer substitutes than BI tools)- [ ] Revisit dedup only if duplicates become annoying in practice — the deterministic rules in Database Schema are deliberately the whole scope for now
 - [ ] Define the question-normalization rule for `answer_library` so near-identical prompts collapse to one reusable answer
