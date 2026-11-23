@@ -168,6 +168,8 @@ export interface TaxonomyEntry {
   satisfiesIds: string[];
   /** Match only with the exact capitalization of its names — for names that are also ordinary words ("Spark", "React"). */
   caseSensitive?: boolean;
+  /** When the entry was promoted from candidate, for listing what the vocabulary learned. */
+  promotedAt?: number;
 }
 
 /** A set of interchangeable peers within one category (design doc, "Substitution groups"). */

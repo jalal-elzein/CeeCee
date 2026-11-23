@@ -1,7 +1,16 @@
 import { groqApiKey, groqModel } from '@/lib/settings';
 import { resolveGroqModel } from './models';
 import { buildPostingUserMessage, parsePostingReply, POSTING_SYSTEM_PROMPT } from './posting-extraction';
-import { LlmError, type LlmCallOptions, type LlmProvider, type PostingExtractionInput, type PostingExtractionOutput, type TermCategorization } from './types';
+import { buildPromotionUserMessage, parsePromotionReply, PROMOTION_SYSTEM_PROMPT } from './term-promotion';
+import {
+  LlmError,
+  type LlmCallOptions,
+  type LlmProvider,
+  type PostingExtractionInput,
+  type PostingExtractionOutput,
+  type PromotionDecision,
+  type PromotionInput,
+} from './types';
 
 // Default provider for MVP (design doc, Tech Stack & Tool Choices). Plain
 // `fetch` against Groq's OpenAI-compatible endpoint rather than an SDK, to
@@ -82,19 +91,34 @@ export class GroqProvider implements LlmProvider {
     this.getModel = dependencies.getModel ?? (() => groqModel.getValue());
   }
 
+  async extractJobPosting(input: PostingExtractionInput, options: LlmCallOptions = {}): Promise<PostingExtractionOutput & { model: string }> {
+    const { value, model } = await this.requestJson(POSTING_SYSTEM_PROMPT, buildPostingUserMessage(input), parsePostingReply, options);
+    return { ...value, model };
+  }
+
+  async promoteTerms(input: PromotionInput, options: LlmCallOptions = {}): Promise<PromotionDecision[]> {
+    const { value } = await this.requestJson(PROMOTION_SYSTEM_PROMPT, buildPromotionUserMessage(input), parsePromotionReply, options);
+    return value;
+  }
+
   /**
-   * One extraction, with at most one retry of each recoverable kind: a
+   * One JSON request, with at most one retry of each recoverable kind: a
    * malformed reply is asked for again, and a rate limit is waited out once
    * if Groq says it will clear soon.
    */
-  async extractJobPosting(input: PostingExtractionInput, options: LlmCallOptions = {}): Promise<PostingExtractionOutput & { model: string }> {
+  private async requestJson<T>(
+    system: string,
+    user: string,
+    parse: (reply: string) => T | null,
+    options: LlmCallOptions,
+  ): Promise<{ value: T; model: string }> {
     const apiKey = (await this.getApiKey()).trim();
     if (!apiKey) throw new LlmError('no-key', 'No Groq API key is set.');
     const model = resolveGroqModel(await this.getModel());
 
     const messages = [
-      { role: 'system', content: POSTING_SYSTEM_PROMPT },
-      { role: 'user', content: buildPostingUserMessage(input) },
+      { role: 'system', content: system },
+      { role: 'user', content: user },
     ];
 
     let malformedRetries = 1;
@@ -111,8 +135,8 @@ export class GroqProvider implements LlmProvider {
         throw describeApiError(result.status, result.message, model, apiKey);
       }
 
-      const parsed = parsePostingReply(result.content);
-      if (parsed) return { ...parsed, model };
+      const parsed = parse(result.content);
+      if (parsed) return { value: parsed, model };
       if (malformedRetries-- <= 0) throw new LlmError('malformed', "Groq's reply wasn't in the expected format.");
     }
   }
@@ -196,12 +220,6 @@ export class GroqProvider implements LlmProvider {
     return available.has(model)
       ? { ok: true, message: `The key works, and ${model} is available.` }
       : { ok: false, message: `The key works, but ${model} isn't in Groq's model list for this key. Check the model ID.` };
-  }
-
-  async categorizeTerm(_term: string, _postingContext: string): Promise<TermCategorization> {
-    // TODO(Phase 1, step 5): categorize-at-promotion prompt (design doc,
-    // "Extraction pipeline" step 5).
-    throw new Error('GroqProvider.categorizeTerm is not implemented yet.');
   }
 
   async generateCoverLetter(_jobId: string): Promise<string> {

@@ -4,7 +4,8 @@ import { buildJobRecord, type JobRecordDraft } from '@/lib/extraction/pipeline';
 import type { ReadablePage } from '@/lib/extraction/readable-page';
 import { segmentPosting } from '@/lib/extraction/segmentation';
 import { getActiveProvider, LlmError, type LlmErrorKind, type LlmProvider } from '@/lib/providers';
-import { mergeAndStore, ruleBasedLayer, TermResolver } from './layers';
+import { changedTaxonomy, promoteCandidates, type PromotionSummary } from '@/lib/taxonomy/promotion';
+import { mergeAndStore, refreshAllJobs, ruleBasedLayer, TermResolver } from './layers';
 import { saveExtractedJob, type ExtractOutcome } from './store';
 
 /** How long the popup waits on the model before showing the rule-based result alone. */
@@ -22,7 +23,12 @@ export interface ExtractResult {
   record: JobRecordDraft;
   outcome: ExtractOutcome;
   llm: LlmStatus;
+  /** What the vocabulary learned during this extraction, if anything was due for promotion. */
+  learned: PromotionSummary | null;
 }
+
+/** Promotion's own budget, on top of the extraction's: it only runs when a candidate reaches the threshold. */
+export const PROMOTION_TIMEOUT_MS = 15_000;
 
 /** Concurrent requests for the same version of a job share one call. */
 const inFlight = new Map<string, Promise<LlmExtraction>>();
@@ -115,10 +121,10 @@ export async function extractPosting(page: ReadablePage, provider: LlmProvider =
 
   if (!saved) {
     const resolver = new TermResolver(await db.taxonomyEntries.toArray().catch(() => active));
-    return { record: mergeExtraction({ ruleBased: draft, llm, resolve: resolver.resolve }), outcome, llm: status };
+    return { record: mergeExtraction({ ruleBased: draft, llm, resolve: resolver.resolve }), outcome, llm: status, learned: null };
   }
 
-  const record = await db.transaction('rw', db.jobs, db.taxonomyEntries, async () => {
+  let record = await db.transaction('rw', db.jobs, db.taxonomyEntries, async () => {
     const current = await db.jobs.get(saved.id);
     // Re-extracted with different text while the model was reading: this
     // result describes old text, and the newer run makes its own call.
@@ -131,5 +137,23 @@ export async function extractPosting(page: ReadablePage, provider: LlmProvider =
     return mergeAndStore(ruleBased, llm, resolver);
   });
 
-  return { record, outcome, llm: status };
+  // This posting may have taken a candidate to the promotion threshold.
+  // Promoting now means the card already reflects what was learned.
+  const learned = status.state === 'no-key' ? null : await promoteSafely(provider);
+  if (changedTaxonomy(learned)) {
+    await refreshAllJobs();
+    record = (await db.jobs.get(record.id)) ?? record;
+  }
+
+  return { record, outcome, llm: status, learned };
+}
+
+/** Promotion failing is logged, not shown: candidates stay candidates and are retried on the next extraction. */
+async function promoteSafely(provider: LlmProvider): Promise<PromotionSummary | null> {
+  try {
+    return await promoteCandidates(provider, { signal: AbortSignal.timeout(PROMOTION_TIMEOUT_MS) });
+  } catch (error) {
+    console.warn('[ceecee] promoting candidate terms failed', error);
+    return null;
+  }
 }

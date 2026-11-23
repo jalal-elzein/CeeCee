@@ -3,6 +3,7 @@ import { DEFAULT_GROQ_MODEL } from '@/lib/providers/models';
 import { groqApiKey, groqModel } from '@/lib/settings';
 import { mountProfileDetails } from './profile-details';
 import { mountTargetJobs } from './target-jobs';
+import { mountVocabulary } from './vocabulary';
 import './style.css';
 
 // Settings: the Groq API key (design doc, MVP feature scope), target jobs
@@ -40,6 +41,8 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     <section id="target-jobs" class="settings-section" aria-labelledby="target-jobs-heading"></section>
 
     <section id="profile" class="settings-section" aria-labelledby="profile-heading"></section>
+
+    <section id="vocabulary" class="settings-section" aria-labelledby="vocabulary-heading"></section>
   </main>
 `;
 
@@ -49,6 +52,7 @@ const apiKeyStatus = document.querySelector<HTMLParagraphElement>('#api-key-stat
 
 void mountTargetJobs(document.querySelector<HTMLElement>('#target-jobs')!);
 void mountProfileDetails(document.querySelector<HTMLElement>('#profile')!);
+void mountVocabulary(document.querySelector<HTMLElement>('#vocabulary')!);
 
 const modelInput = document.querySelector<HTMLInputElement>('#groq-model')!;
 const testButton = document.querySelector<HTMLButtonElement>('#test-groq')!;

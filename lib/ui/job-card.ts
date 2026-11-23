@@ -2,6 +2,7 @@ import type { JobSection, Score } from '@/lib/db';
 import type { JobRecordDraft } from '@/lib/extraction/pipeline';
 import type { LlmStatus } from '@/lib/jobs/extract';
 import type { ExtractOutcome } from '@/lib/jobs/store';
+import type { PromotionSummary } from '@/lib/taxonomy/promotion';
 import { element } from './dom';
 import { renderScorePanel } from './score-panel';
 
@@ -58,13 +59,28 @@ function llmNote(llm: LlmStatus | null): HTMLElement | null {
   return element('p', 'job-warning', `Couldn't complete the full read (${llm.message}) — showing what CeeCee found on its own. Try again in a moment.`);
 }
 
+/** Tells the user when the vocabulary changed, since it changes their scores too. */
+function learnedNote(learned: PromotionSummary | null): HTMLElement | null {
+  if (!learned) return null;
+  const names = [...learned.promoted, ...learned.merged.map((merge) => `${merge.term} (as ${merge.into})`)];
+  if (names.length === 0 && learned.proposedGroups.length === 0) return null;
+  const parts: string[] = [];
+  if (names.length > 0) parts.push(`CeeCee learned ${names.length === 1 ? 'a new term' : `${names.length} new terms`} from your postings: ${names.join(', ')}.`);
+  if (learned.proposedGroups.length > 0) {
+    parts.push(`${learned.proposedGroups.length === 1 ? 'A new group is' : `${learned.proposedGroups.length} new groups are`} waiting for your review.`);
+  }
+  parts.push('Review them in Settings.');
+  return element('p', 'hint', parts.join(' '));
+}
+
 export interface JobCardContext {
   outcome?: ExtractOutcome;
   score?: Score | null;
   llm?: LlmStatus | null;
+  learned?: PromotionSummary | null;
 }
 
-export function renderJobCard(record: JobRecordDraft, { outcome = 'new', score = null, llm = null }: JobCardContext = {}): HTMLElement {
+export function renderJobCard(record: JobRecordDraft, { outcome = 'new', score = null, llm = null, learned = null }: JobCardContext = {}): HTMLElement {
   const card = element('article', 'job-card');
 
   card.append(element('h2', 'job-title', record.title ?? 'Untitled posting'));
@@ -91,6 +107,8 @@ export function renderJobCard(record: JobRecordDraft, { outcome = 'new', score =
 
   const note = llmNote(llm);
   if (note) card.append(note);
+  const learnedText = learnedNote(learned);
+  if (learnedText) card.append(learnedText);
 
   // Low-confidence extractions stay visible and labelled rather than being
   // quietly presented as complete.

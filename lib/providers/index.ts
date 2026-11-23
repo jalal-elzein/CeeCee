@@ -9,4 +9,13 @@ export function getActiveProvider(): LlmProvider {
 }
 
 export { LlmError } from './types';
-export type { LlmErrorKind, LlmProvider, PostingExtractionInput, PostingExtractionOutput, TermCategorization } from './types';
+export type {
+  LlmCallOptions,
+  LlmErrorKind,
+  LlmProvider,
+  PostingExtractionInput,
+  PostingExtractionOutput,
+  PromotionCandidate,
+  PromotionDecision,
+  PromotionInput,
+} from './types';

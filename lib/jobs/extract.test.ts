@@ -25,7 +25,7 @@ function fakeProvider(extract: (input: PostingExtractionInput) => Promise<Postin
   const provider: LlmProvider = {
     name: 'fake',
     extractJobPosting,
-    categorizeTerm: vi.fn(),
+    promoteTerms: vi.fn(async () => []),
     generateCoverLetter: vi.fn(),
   };
   return { provider, extractJobPosting };
@@ -123,6 +123,57 @@ describe('extractPosting', () => {
 
     expect((await db.jobs.get(result.record.id))?.llm).toBeUndefined();
     expect(await candidateNamed('feature design')).toBeUndefined();
+  });
+});
+
+describe('promotion during extraction', () => {
+  it('learns a term on the posting that takes it to the threshold, and the card reflects it', async () => {
+    const promoteTerms = vi.fn(async () => [
+      {
+        term: 'production deployment',
+        isSkill: true,
+        canonicalName: 'production deployment',
+        category: 'method' as const,
+        aliases: [],
+        joinGroups: [],
+        satisfies: [],
+        newGroup: null,
+      },
+    ]);
+    const { provider } = fakeProvider(async () => reply({ terms: ['production deployment'] }));
+    provider.promoteTerms = promoteTerms;
+
+    // Three distinct postings mention it: two fixtures and a variant of one at another company.
+    await extractPosting(fixturePage(CALYPTUS), provider);
+    await extractPosting(fixturePage(SNAP), provider);
+    expect(promoteTerms).not.toHaveBeenCalled();
+    const calyptus = fixturePage(CALYPTUS);
+    const third = await extractPosting(
+      {
+        ...calyptus,
+        url: 'https://example.com/careers/ml',
+        pageTitle: 'ML Engineer | Other Co',
+        articleTitle: 'ML Engineer | Other Co',
+        markdown: calyptus.markdown.replace('This role is being recruited', 'This role, at Other Co, is being recruited'),
+      },
+      provider,
+    );
+
+    expect(third.learned?.promoted).toEqual(['production deployment']);
+    // Re-matched after promotion: now found by the rule-based pass.
+    expect(third.record.extractedTerms).toEqual(
+      expect.arrayContaining([expect.objectContaining({ surfaceForm: 'production deployment', source: 'taxonomy' })]),
+    );
+  });
+
+  it("doesn't try to promote without an API key", async () => {
+    const { provider } = fakeProvider(async () => {
+      throw new LlmError('no-key', 'No Groq API key is set.');
+    });
+    const promoteTerms = vi.fn(async () => []);
+    provider.promoteTerms = promoteTerms;
+    expect((await extractPosting(fixturePage(CALYPTUS), provider)).learned).toBeNull();
+    expect(promoteTerms).not.toHaveBeenCalled();
   });
 });
 

@@ -3,13 +3,10 @@
 // Groq is the only implementation for MVP; Ollama/Claude/OpenAI are meant to
 // satisfy this same interface later without touching call sites.
 import type { PostingExtractionInput, PostingExtractionOutput } from './posting-extraction';
+import type { PromotionDecision, PromotionInput } from './term-promotion';
 
 export type { PostingExtractionInput, PostingExtractionOutput } from './posting-extraction';
-
-export interface TermCategorization {
-  category: 'tool' | 'credential' | 'method' | 'domain' | 'interpersonal';
-  aliases: string[];
-}
+export type { PromotionCandidate, PromotionDecision, PromotionInput } from './term-promotion';
 
 /**
  * Why a provider call failed, each with its own response (design doc,
@@ -40,8 +37,12 @@ export interface LlmProvider {
   /** Posting in, validated reply out — terms and requirements not yet grounded (design doc, Extraction pipeline steps 3–4). Throws `LlmError`. */
   extractJobPosting(input: PostingExtractionInput, options?: LlmCallOptions): Promise<PostingExtractionOutput & { model: string }>;
 
-  /** Runs once per promoted candidate, not per posting (design doc, Extraction pipeline step 5). */
-  categorizeTerm(term: string, postingContext: string): Promise<TermCategorization>;
+  /**
+   * Decides how candidates seen in enough postings enter the vocabulary, in
+   * one call for all of them — once per term, never per posting (design
+   * doc, Extraction pipeline step 5). Throws `LlmError`.
+   */
+  promoteTerms(input: PromotionInput, options?: LlmCallOptions): Promise<PromotionDecision[]>;
 
   /** Phase 2. */
   generateCoverLetter(jobId: string): Promise<string>;

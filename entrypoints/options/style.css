@@ -224,3 +224,57 @@ input[aria-invalid='true'] {
 .chip-remove:focus-visible {
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
+
+/* Vocabulary */
+
+.small-button {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.vocabulary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.vocabulary-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.vocabulary-list li > div:first-child {
+  overflow-wrap: anywhere;
+}
+
+.vocabulary-add {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.inline-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.inline-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

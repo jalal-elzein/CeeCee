@@ -7,6 +7,7 @@ import type { ExtractOutcome } from '@/lib/jobs/store';
 import { scoreJob } from '@/lib/scoring/score';
 import { loadScoringContext, scoreAndStoreJob } from '@/lib/scoring/store';
 import { ensureCuratedSeed } from '@/lib/taxonomy/curated-seeding';
+import type { PromotionSummary } from '@/lib/taxonomy/promotion';
 
 /** Seeding problems are logged, never surfaced: extraction still works on whatever taxonomy exists. */
 async function ensureCuratedSeedSafely(): Promise<void> {
@@ -25,7 +26,7 @@ async function ensureCuratedSeedSafely(): Promise<void> {
 const PAGE_READ_TIMEOUT_MS = 15_000;
 
 export type ExtractResponse =
-  | { ok: true; record: JobRecordDraft; outcome: ExtractOutcome; score: Score | null; llm: LlmStatus }
+  | { ok: true; record: JobRecordDraft; outcome: ExtractOutcome; score: Score | null; llm: LlmStatus; learned: PromotionSummary | null }
   | { ok: false; error: string };
 
 // Background service worker: orchestrates extraction. Owns the only call
@@ -87,8 +88,8 @@ export default defineBackground(() => {
 
     // A no-op once applied; covers an install-time apply that failed or never ran.
     await ensureCuratedSeedSafely();
-    const { record, outcome, llm } = await extractPosting(page);
-    return { ok: true, record, outcome, llm, score: await scoreSafely(record, outcome !== 'unsaved') };
+    const { record, outcome, llm, learned } = await extractPosting(page);
+    return { ok: true, record, outcome, llm, learned, score: await scoreSafely(record, outcome !== 'unsaved') };
   }
 
   /** A scoring failure leaves the card without a score rather than failing the extraction. */

@@ -1,5 +1,5 @@
 import { storage } from '#imports';
-import { db, type JobRecord, type TaxonomyEntry, type TaxonomyGroup } from '@/lib/db';
+import { db, type TaxonomyEntry, type TaxonomyGroup } from '@/lib/db';
 import { termMatchKey } from '@/lib/extraction/term-matching';
 import {
   CURATED_FAMILIES,
@@ -10,6 +10,7 @@ import {
   curatedGroups,
   type CuratedFamily,
 } from './curated';
+import { repointJobs } from './repoint';
 import { CURRENT_TAXONOMY_VERSION } from './version';
 
 /** The seed version last applied to this browser's database. */
@@ -36,9 +37,10 @@ export interface ApplyCuratedSeedResult {
  * demand signal and any aliases the seed doesn't already cover, and saved
  * jobs that referenced them are repointed at it.
  *
- * Curated groups and links are replaced wholesale on every apply. Nothing
- * else creates groups or links yet; once the LLM and the user can, their
- * contributions must be preserved here.
+ * Curated groups and a curated entry's links are replaced on every apply.
+ * Memberships in groups the seed didn't create (proposed at promotion, or
+ * the user's) are kept, and links live on the entries that hold them, so
+ * promoted entries' links survive untouched.
  */
 export async function applyCuratedSeed(families: readonly CuratedFamily[] = CURATED_FAMILIES): Promise<ApplyCuratedSeedResult> {
   const seedEntries = curatedEntries(families);
@@ -104,7 +106,14 @@ export async function applyCuratedSeed(families: readonly CuratedFamily[] = CURA
         firstSeenAt: matches.length > 0 ? Math.min(...matches.map((match) => match.firstSeenAt)) : now,
         demandSignal: matches.find((match) => match.demandSignal)?.demandSignal,
         versionAdded: matches.length > 0 ? Math.min(...matches.map((match) => match.versionAdded)) : CURRENT_TAXONOMY_VERSION,
-        groupIds: groupIdsByMember.get(seed.name) ?? [],
+        // Curated memberships come from the seed; any other group (proposed
+        // by the LLM at promotion, or the user's) is kept.
+        groupIds: [
+          ...new Set([
+            ...(groupIdsByMember.get(seed.name) ?? []),
+            ...matches.flatMap((match) => match.groupIds.filter((groupId) => !groupId.startsWith('curated-group:'))),
+          ]),
+        ],
         satisfiesIds: seed.satisfies.map(curatedEntryId),
         caseSensitive: seed.caseSensitive || undefined,
       });
@@ -138,19 +147,6 @@ export async function applyCuratedSeed(families: readonly CuratedFamily[] = CURA
 
     return { entries: written.length, groups: groups.length, merged: remap.size, retired };
   });
-}
-
-/** Rewrites saved jobs' resolved entry IDs after entries were merged. */
-async function repointJobs(remap: Map<string, string>): Promise<void> {
-  await db.jobs
-    .where('resolvedEntryIds')
-    .anyOf([...remap.keys()])
-    .modify((job: JobRecord) => {
-      for (const term of job.extractedTerms) {
-        if (term.resolvedEntryId && remap.has(term.resolvedEntryId)) term.resolvedEntryId = remap.get(term.resolvedEntryId)!;
-      }
-      job.resolvedEntryIds = [...new Set(job.resolvedEntryIds.map((entryId) => remap.get(entryId) ?? entryId))];
-    });
 }
 
 /**
