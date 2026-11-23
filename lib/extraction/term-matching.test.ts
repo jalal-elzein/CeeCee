@@ -69,6 +69,33 @@ describe('buildTermMatcher', () => {
     expect(found('A Bachelor’s Degree is required', ["Bachelor's Degree"])).toEqual(['Bachelor’s Degree']);
   });
 
+  it('matches case-sensitive entries only with their own capitalization', () => {
+    const spark = buildTermMatcher([{ id: 'spark', canonicalName: 'Apache Spark', aliases: ['Spark'], caseSensitive: true }]);
+    expect(spark.find('We use Spark and Apache Spark').map((m) => m.surfaceForm)).toEqual(['Spark', 'Apache Spark']);
+    expect(spark.find('ideas that spark joy')).toEqual([]);
+  });
+
+  it('allows several exact spellings for a case-sensitive entry', () => {
+    const llama = buildTermMatcher([{ id: 'llama', canonicalName: 'Llama', aliases: ['LLaMA'], caseSensitive: true }]);
+    expect(llama.find('Llama and LLaMA, not llama').map((m) => m.surfaceForm)).toEqual(['Llama', 'LLaMA']);
+  });
+
+  it('lets a case-sensitive and a case-insensitive entry share a spelling', () => {
+    const both = buildTermMatcher([
+      { id: 'tool', canonicalName: 'Spark', aliases: [], caseSensitive: true },
+      { id: 'word', canonicalName: 'spark', aliases: [] },
+    ]);
+    expect(both.find('Spark').map((m) => m.entryId)).toEqual(['tool']);
+    expect(both.find('spark').map((m) => m.entryId)).toEqual(['word']);
+  });
+
+  it('matches names whose punctuation is not a token', () => {
+    expect(found('Tracked in Weights & Biases and W&B', ['Weights & Biases'], { 'Weights & Biases': ['W&B'] })).toEqual([
+      'Weights & Biases',
+      'W&B',
+    ]);
+  });
+
   it('handles an empty taxonomy', () => {
     expect(found('Python', [])).toEqual([]);
   });

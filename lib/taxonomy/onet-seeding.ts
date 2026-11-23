@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid';
 import { db } from '@/lib/db';
 import type { TaxonomyEntry } from '@/lib/db';
+import { termMatchKey } from '@/lib/extraction/term-matching';
 import { loadOnetSeed } from '@/lib/onet/loader';
 import { CURRENT_TAXONOMY_VERSION } from './version';
 
@@ -31,16 +32,19 @@ export async function seedTaxonomyFromOccupations(occupationCodes: string[]): Pr
 
   const relevantTools = seed.tools.filter((tool) => tool.occupationCodes.some((code) => codeSet.has(code)));
 
-  const existingNames = new Set(
-    (await db.taxonomyEntries.where('category').equals('tool').toArray()).map((entry) =>
-      entry.canonicalName.toLowerCase(),
-    ),
-  );
+  // Aliases count, in every category: the curated seed claims O*NET names as
+  // aliases ("Amazon Web Services AWS software" → AWS, "Microservices
+  // Architecture" → the Microservices method), and re-adding them as
+  // separate entries would make two entries compete for the same text.
+  const existingNames = new Set<string>();
+  await db.taxonomyEntries.each((entry) => {
+    for (const name of [entry.canonicalName, ...entry.aliases]) existingNames.add(termMatchKey(name));
+  });
 
   const now = Date.now();
   const newEntries: TaxonomyEntry[] = [];
   for (const tool of relevantTools) {
-    const key = tool.canonicalName.toLowerCase();
+    const key = termMatchKey(tool.canonicalName);
     if (existingNames.has(key)) continue;
     existingNames.add(key); // guards duplicates when a tool matches more than one requested occupation
 
@@ -56,6 +60,8 @@ export async function seedTaxonomyFromOccupations(occupationCodes: string[]): Pr
       firstSeenAt: now,
       demandSignal: tool.demandSignal ?? undefined,
       versionAdded: CURRENT_TAXONOMY_VERSION,
+      groupIds: [],
+      satisfiesIds: [],
     });
   }
 

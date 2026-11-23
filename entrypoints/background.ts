@@ -2,6 +2,17 @@ import { db } from '@/lib/db';
 import { buildJobRecord, type JobRecordDraft } from '@/lib/extraction/pipeline';
 import type { ReadablePage } from '@/lib/extraction/readable-page';
 import { saveExtractedJob, type ExtractOutcome } from '@/lib/jobs/store';
+import { ensureCuratedSeed } from '@/lib/taxonomy/curated-seeding';
+
+/** Seeding problems are logged, never surfaced: extraction still works on whatever taxonomy exists. */
+async function ensureCuratedSeedSafely(): Promise<void> {
+  try {
+    const result = await ensureCuratedSeed();
+    if (result) console.info('[ceecee] curated taxonomy applied', result);
+  } catch (error) {
+    console.error('[ceecee] applying the curated taxonomy failed', error);
+  }
+}
 
 /** How long to wait for the injected script to report back before giving up. */
 const PAGE_READ_TIMEOUT_MS = 15_000;
@@ -17,6 +28,9 @@ export type ExtractResponse =
 export default defineBackground(() => {
   /** Injected scripts report back by message, so requests are matched to the tab they came from. */
   const pendingReads = new Map<number, (page: ReadablePage | null) => void>();
+
+  // Install and every update, so a new seed version reaches existing installs.
+  browser.runtime.onInstalled.addListener(() => void ensureCuratedSeedSafely());
 
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === 'ceecee:extract') {
@@ -64,6 +78,8 @@ export default defineBackground(() => {
 
     if (!page) return { ok: false, error: "Couldn't find a job posting on this page." };
 
+    // A no-op once applied; covers an install-time apply that failed or never ran.
+    await ensureCuratedSeedSafely();
     const entries = await db.taxonomyEntries.where('status').equals('active').toArray();
     const draft = buildJobRecord({ page, entries });
 

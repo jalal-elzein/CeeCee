@@ -90,12 +90,29 @@ export interface TaxonomyEntry {
   category: TermCategory;
   subtype?: string;
   aliases: string[];
-  source: 'onet' | 'promoted' | 'user';
+  source: 'onet' | 'curated' | 'promoted' | 'user';
   status: 'active' | 'candidate';
   occurrenceCount: number;
   firstSeenAt: number;
   /** e.g. O*NET's Hot Technology / In Demand flag. */
   demandSignal?: string;
+  versionAdded: number;
+  /** Substitution groups: members earn half credit for each other (design doc, "Substitution groups"). */
+  groupIds: string[];
+  /** Entries this one satisfies in full, one-way: SageMaker → AWS, TypeScript → JavaScript (design doc, "Satisfies links"). */
+  satisfiesIds: string[];
+  /** Match only with the exact capitalization of its names — for names that are also ordinary words ("Spark", "React"). */
+  caseSensitive?: boolean;
+}
+
+/** A set of interchangeable peers within one category (design doc, "Substitution groups"). */
+export interface TaxonomyGroup {
+  id: string;
+  name: string;
+  category: TermCategory;
+  source: 'curated' | 'llm' | 'user';
+  /** Proposed groups don't affect scores until the user accepts them. */
+  status: 'active' | 'proposed';
   versionAdded: number;
 }
 

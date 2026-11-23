@@ -10,6 +10,7 @@ import type {
   JobSource,
   Score,
   TaxonomyEntry,
+  TaxonomyGroup,
   UserProfile,
 } from './schema';
 
@@ -22,6 +23,7 @@ class CeeCeeDatabase extends Dexie {
   jobs!: EntityTable<JobRecord, 'id'>;
   jobSources!: EntityTable<JobSource, 'id'>;
   taxonomyEntries!: EntityTable<TaxonomyEntry, 'id'>;
+  taxonomyGroups!: EntityTable<TaxonomyGroup, 'id'>;
   scores!: EntityTable<Score, 'id'>;
   collections!: EntityTable<Collection, 'id'>;
   collectionItems!: EntityTable<CollectionItem, 'id'>;
@@ -56,6 +58,24 @@ class CeeCeeDatabase extends Dexie {
       jobs: 'id, sourceUrl, company, extractionTimestamp, *resolvedEntryIds, [company+contentHash]',
       jobSources: '++id, &urlHash, jobId',
     });
+
+    // Substitution groups and "satisfies" links (design doc, "Substitution
+    // groups"). Entries written before this version were O*NET seeds and
+    // profile candidates, which belong to no group and satisfy nothing.
+    this.version(3)
+      .stores({
+        taxonomyEntries: 'id, canonicalName, category, status, *groupIds',
+        taxonomyGroups: 'id, name, status',
+      })
+      .upgrade((tx) =>
+        tx
+          .table('taxonomyEntries')
+          .toCollection()
+          .modify((entry: TaxonomyEntry) => {
+            entry.groupIds ??= [];
+            entry.satisfiesIds ??= [];
+          }),
+      );
   }
 }
 

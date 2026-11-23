@@ -54,6 +54,8 @@ export async function registerProfileTerms(terms: readonly ProfileTerm[]): Promi
       occurrenceCount: 0,
       firstSeenAt: now,
       versionAdded: CURRENT_TAXONOMY_VERSION,
+      groupIds: [],
+      satisfiesIds: [],
     });
   }
 
