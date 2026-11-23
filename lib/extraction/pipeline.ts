@@ -29,7 +29,7 @@ export interface BuildJobRecordInput {
 export type JobRecordDraft = Omit<JobRecord, 'contentHash'>;
 
 function toTermSection(kind: SectionKind): TermSection {
-  return TERM_BEARING_SECTIONS.includes(kind) && kind !== 'about' && kind !== 'benefits' ? (kind as TermSection) : 'other';
+  return kind === 'about' || kind === 'benefits' ? 'other' : kind;
 }
 
 /**
@@ -71,25 +71,14 @@ export function buildJobRecord({ page, entries, extractedAt = Date.now() }: Buil
     extractedAt,
   });
 
-  const matcher = buildTermMatcher(entries);
-  const extractedTerms: ExtractedTerm[] = [];
-  const jobSections: JobSection[] = [];
-
-  for (const section of sections) {
-    // Offsets are rebased onto the description, which is what gets stored.
-    const offset = section.offset - descriptionOffset;
-    jobSections.push({ kind: section.kind, heading: section.heading, offset, length: section.text.length });
-
-    if (!TERM_BEARING_SECTIONS.includes(section.kind)) continue;
-    for (const match of matcher.find(section.text, offset)) {
-      extractedTerms.push({
-        surfaceForm: match.surfaceForm,
-        charOffset: match.charOffset,
-        section: toTermSection(section.kind),
-        resolvedEntryId: match.entryId,
-      });
-    }
-  }
+  // Offsets are rebased onto the description, which is what gets stored.
+  const jobSections: JobSection[] = sections.map((section) => ({
+    kind: section.kind,
+    heading: section.heading,
+    offset: section.offset - descriptionOffset,
+    length: section.text.length,
+  }));
+  const extractedTerms = matchSectionTerms(description, jobSections, entries);
 
   const draft = {
     id: nanoid(),
@@ -103,11 +92,50 @@ export function buildJobRecord({ page, entries, extractedAt = Date.now() }: Buil
     sections: jobSections,
     hardRequirements: [],
     extractedTerms,
-    resolvedEntryIds: [...new Set(extractedTerms.flatMap((term) => (term.resolvedEntryId ? [term.resolvedEntryId] : [])))],
+    resolvedEntryIds: resolvedEntryIdsOf(extractedTerms),
     extractionConfidence: 0,
     extractionTimestamp: extractedAt,
     firstSeenAt: extractedAt,
+    pageFields: { title: metadata.title, company: metadata.company, location: metadata.location, postedDate: metadata.postedDate },
   };
 
   return { ...draft, extractionConfidence: scoreConfidence({ ...draft, location: metadata.location }) };
+}
+
+/**
+ * The rule-based term pass over a stored description: every taxonomy term
+ * in the sections that describe the job. Re-run whenever the taxonomy
+ * changes, so terms it learns later are found in postings saved earlier.
+ */
+export function matchSectionTerms(description: string, sections: readonly JobSection[], entries: readonly MatchableEntry[]): ExtractedTerm[] {
+  const matcher = buildTermMatcher(entries);
+  const terms: ExtractedTerm[] = [];
+  for (const section of sections) {
+    if (!TERM_BEARING_SECTIONS.includes(section.kind)) continue;
+    const text = description.slice(section.offset, section.offset + section.length);
+    for (const match of matcher.find(text, section.offset)) {
+      terms.push({
+        surfaceForm: match.surfaceForm,
+        charOffset: match.charOffset,
+        section: toTermSection(section.kind),
+        resolvedEntryId: match.entryId,
+        source: 'taxonomy',
+      });
+    }
+  }
+  return terms;
+}
+
+/** The flat list the multiEntry index needs; see `JobRecord.resolvedEntryIds`. */
+export function resolvedEntryIdsOf(terms: readonly ExtractedTerm[]): string[] {
+  return [...new Set(terms.flatMap((term) => (term.resolvedEntryId ? [term.resolvedEntryId] : [])))];
+}
+
+/** Sections whose terms count; benefits and company blurbs don't (see TERM_BEARING_SECTIONS). */
+export function isTermBearing(kind: SectionKind): boolean {
+  return TERM_BEARING_SECTIONS.includes(kind);
+}
+
+export function termSectionOf(kind: SectionKind): TermSection {
+  return toTermSection(kind);
 }

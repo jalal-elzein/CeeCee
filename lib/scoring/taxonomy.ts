@@ -4,6 +4,9 @@ import { termMatchKey } from '@/lib/extraction/term-matching';
 /** Categories inside the headline score (design doc, "Scoring uses categories"). Interpersonal terms never count. */
 export const SCORED_CATEGORIES: ReadonlySet<TermCategory> = new Set(['tool', 'credential', 'method', 'domain']);
 
+/** Uncategorized candidates (category null) never score. */
+export const isScoredCategory = (category: TermCategory | null): boolean => category !== null && SCORED_CATEGORIES.has(category);
+
 /** The taxonomy indexed for scoring: lookups by ID, by name, and by group. */
 export interface ScoringTaxonomy {
   entries: Map<string, TaxonomyEntry>;
@@ -56,7 +59,7 @@ export function profileEntryIds(profile: UserProfile, taxonomy: ScoringTaxonomy)
   for (const [field, category] of PROFILE_FIELDS) {
     for (const term of profile[field] as string[]) {
       const entry = resolveTerm(term, taxonomy, category);
-      if (entry && SCORED_CATEGORIES.has(entry.category)) ids.add(entry.id);
+      if (entry && isScoredCategory(entry.category)) ids.add(entry.id);
     }
   }
   return ids;

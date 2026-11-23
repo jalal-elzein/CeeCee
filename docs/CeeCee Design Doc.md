@@ -70,7 +70,7 @@ The original feature list is regrouped below by what unlocks the core loop first
 
 ## Architecture & Key Design Decisions
 
-**Flow:** Content script reads the current page → Background service worker orchestrates extraction and calls the LLM provider → result is written to local storage → the popup UI reads from storage and renders the job card, match score, and tracker.
+**Flow:** Content script reads the current page → Background service worker orchestrates extraction and calls the LLM provider → result is written to local storage → the popup UI renders the job card, match score, and tracker from the single response (see Merging the two passes).
 
 **Decision — local-first, no mandatory backend.** All job data, the user's profile, and cached extractions live in the browser (IndexedDB). This avoids hosting/auth costs for an MVP and sidesteps sending resume/profile data to a server the user doesn't control. A sync backend is a later, optional addition (Phase 3+) for cross-device use, not a Phase 1 dependency.
 
@@ -104,7 +104,7 @@ IndexedDB comfortably handles the expected scale here: browsers typically grant 
 | UI | Vanilla TypeScript + WXT's HTML/CSS/JS template (no UI framework) | No new mental model to learn beyond HTML/CSS/JS. Trade-off: the Phase 2 kanban board will need more manual DOM code than a framework would give for free — acceptable cost for staying simple now. |
 | Local storage | IndexedDB via Dexie.js | Structured queries (filter tracked jobs, look up by URL) that `chrome.storage` alone doesn't give cleanly; stays entirely client-side |
 | Content extraction | Mozilla Readability + Turndown | Readability isolates the main article/posting content agnostic of site layout; Turndown converts to Markdown, which is cheaper and more reliable for the LLM to parse than raw HTML |
-| LLM provider | Groq API by default, behind a provider interface | Fast inference for a snappy extraction/scoring loop; the interface leaves room for Ollama (local), Claude, or OpenAI as alternate providers |
+| LLM provider | Groq API by default, behind a provider interface | Fast inference for a snappy extraction/scoring loop; the interface leaves room for Ollama (local), Claude, or OpenAI as alternate providers. The model is a free-text setting passed through unchanged, because Groq's catalogue changes on its own schedule; blank falls back to a default, and model IDs Groq has retired are mapped to its recommended replacement |
 | Taxonomy seed data | O\*NET Technology Skills + Skills/Knowledge/Abilities/Tools, preprocessed and bundled with the extension | Public-domain US government data covering \~900 occupations across all industries, with Hot Technology and In Demand demand signals. Bundled rather than called live: the Web Services API needs credentials, and any key shipped in an extension is readable by anyone who installs it. Also keeps setup offline-capable and deterministic. Licence/attribution terms to be confirmed before shipping. |
 | Embeddings (not in MVP) | Not used | Match score is keyword/alias overlap plus curated substitution groups, not semantic similarity (see Architecture). Kept as a possible option for the Phase 3 "similar jobs" auto-tracking feature only if keyword overlap proves too blunt there. |
 | Testing | Vitest (unit) + Playwright (e2e against real job board pages) | Extraction correctness needs testing against actual page structures, not just mocked HTML |
@@ -195,6 +195,34 @@ This loop is what removes the burden of knowing the market in advance. If the us
 5. **Categorize and group at promotion, not per job.** A term's category and substitution groups are properties of the term, so classification happens once per promoted candidate — dozens of calls total, not one per extraction. Seeds arrive pre-categorized (O\*NET technology entries are Tools by construction), and the posting context that surfaced a candidate disambiguates most cases.
 
 Reliance on the least reliable component shrinks with use: as the taxonomy fills out, more of each posting is resolved by step 2 and less by step 3.
+
+**Merging the two passes.** Each pass's output is kept as its own layer and the job record shown everywhere is derived from them by one pure merge function, rather than one pass overwriting the other:
+
+- *Rule-based layer* — never stored as such for terms: the deterministic matcher re-runs over the stored description whenever needed, since it's cheap. Fields read from the page (title, company, location, posted date) are stored, because the page isn't.
+- *LLM layer* — stored as returned (after schema validation) under the job, with the content hash and model that produced it. This is the extraction cache: a posting whose content hash matches its stored LLM layer never calls the model again.
+- *User layer* — reserved for manual corrections later; it will sit on top (user > LLM > rule-based).
+
+Because the merge is pure, any taxonomy change (promotion, a seed update, a new target job) re-matches every stored description and re-merges it with its stored LLM layer before re-scoring — no model calls — so vocabulary learned later reaches postings saved earlier.
+
+*Flow.* Clicking Extract runs the rule-based pass, the LLM pass (when an API key is set and the cache misses), the merge, the save and the score, and returns once: the popup waits and shows the whole card at once rather than updating in place. The model call has a time limit; if it fails or runs out, the card still shows the rule-based result with a note saying the full read didn't complete. If the user closes the popup mid-wait, the background worker still finishes and saves, and extracting again hits the cache. A result whose content hash no longer matches the stored job (the posting was re-extracted with different text meanwhile) is discarded rather than merged, and concurrent requests for the same job share one call.
+
+*Clash rules.*
+
+| Clash | Rule |
+| --- | --- |
+| Both passes find the same span | Keep one — the rule-based term, already resolved |
+| LLM span inside a rule-based span | Drop the LLM term |
+| LLM span contains a rule-based span ("Apache Spark Streaming" around "Apache Spark") | Keep both: the inner term resolves and scores, the outer one is stored unresolved and can be promoted later |
+| Spans cross partially | Drop the LLM term — usually a tokenization disagreement, not a new term |
+| LLM term not found verbatim in the description | Drop it (span grounding); many drops lower extraction confidence |
+| LLM term matches a taxonomy entry the matcher skipped for case ("spark" in lowercase) | Resolve it — case sensitivity exists because the matcher lacks context, and the model has it |
+| Section of an LLM term | Always from segmentation, by offset; the model never labels sections |
+| Title, company or location differ between passes | Rule-based wins, the LLM fills only blanks; the disagreement is shown in the extraction details and lowers confidence |
+| Fields only the LLM provides (salary, employment type, seniority) | From the LLM; salary must appear verbatim in the posting, seniority may be inferred |
+| Two values for one hard-requirement dimension | Keep the most lenient minimum; certification and clearance sets are unioned |
+| A hard requirement's minimum whose evidence quote sits in a preferred section | Demoted to preferred |
+
+Unresolved terms the LLM finds are recorded as candidates. A candidate's occurrence count is the number of saved jobs that mention it, counted from the jobs themselves rather than incremented, so re-extracting a posting never counts it twice.
 
 **Schema sketch.**
 

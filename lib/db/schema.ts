@@ -18,6 +18,54 @@ export interface HardRequirement {
   /** Ordinal value, or a required set (certifications/clearances), or null if not stated. */
   minimum: string | number | string[] | null;
   preferred: string | number | string[] | null;
+  /** The posting's own words for this requirement; it must appear verbatim, which is how it's grounded. */
+  evidence?: string;
+}
+
+export interface LlmFields {
+  title: string | null;
+  company: string | null;
+  location: string | null;
+  employmentType: string | null;
+  seniority: string | null;
+  /** `text` appears verbatim in the posting; the numbers are the model's reading of it. */
+  salary: { text: string; min: number | null; max: number | null; currency: string | null } | null;
+}
+
+/**
+ * The LLM pass's output for one version of a posting, stored as returned
+ * after validation (design doc, "Merging the two passes"). Terms and
+ * requirements are grounded and combined at merge time, so changing the
+ * merge rules never needs a new model call. Fields are grounded before
+ * storing, since that needs the page, which isn't kept.
+ */
+export interface LlmExtraction {
+  /** The `JobRecord.contentHash` this was produced from. A match is a cache hit. */
+  contentHash: string;
+  model: string;
+  extractedAt: number;
+  /** Skill-like terms, verbatim as the model copied them. */
+  terms: string[];
+  hardRequirements: HardRequirement[];
+  fields: LlmFields;
+}
+
+/** What the merge had to reconcile, shown under the card's extraction details. */
+export interface ExtractionNotes {
+  /** Fields where the page and the LLM read disagreed; the page's value was kept. */
+  disagreements: { field: 'title' | 'company' | 'location'; page: string; llm: string }[];
+  /** LLM terms not found verbatim in the posting. */
+  ungroundedTerms: number;
+  /** LLM requirements whose evidence wasn't found verbatim in the posting. */
+  ungroundedRequirements: number;
+}
+
+/** What the page itself said, before the LLM layer is merged in. Stored because the page isn't. */
+export interface PageFields {
+  title: string | null;
+  company: string | null;
+  location: string | null;
+  postedDate: string | null;
 }
 
 export interface JobSection {
@@ -35,6 +83,8 @@ export interface ExtractedTerm {
   section: TermSection;
   /** Nullable by design: unresolved terms wait for the taxonomy to catch up. */
   resolvedEntryId?: string | null;
+  /** Which pass found it. Absent on terms saved before the LLM pass existed, which were all taxonomy matches. */
+  source?: 'taxonomy' | 'llm';
 }
 
 export interface JobRecord {
@@ -47,6 +97,8 @@ export interface JobRecord {
   employmentType?: string;
   seniority?: string;
   salaryRange?: { min?: number; max?: number; currency?: string };
+  /** The salary as the posting wrote it. */
+  salaryText?: string;
   sourceUrl: string;
   sourcePlatform?: string;
   postedDate?: string;
@@ -66,6 +118,14 @@ export interface JobRecord {
   extractionConfidence: number;
   extractionTimestamp: number;
   firstSeenAt: number;
+  /**
+   * The layers the fields above are merged from (design doc, "Merging the
+   * two passes"). Absent on jobs saved before layering; the top-level fields
+   * stand in for `pageFields` then.
+   */
+  pageFields?: PageFields;
+  llm?: LlmExtraction;
+  extractionNotes?: ExtractionNotes;
   /**
    * SHA-256 of `rawDescription` with whitespace collapsed. Detects an
    * unchanged posting on revisit (the extraction cache) and, scoped to
@@ -87,7 +147,12 @@ export interface JobSource {
 export interface TaxonomyEntry {
   id: string;
   canonicalName: string;
-  category: TermCategory;
+  /**
+   * Null only for candidates found in postings by the LLM pass: category is
+   * a property of the term, decided once at promotion (design doc,
+   * "Categorize and group at promotion, not per job").
+   */
+  category: TermCategory | null;
   subtype?: string;
   aliases: string[];
   source: 'onet' | 'curated' | 'promoted' | 'user';

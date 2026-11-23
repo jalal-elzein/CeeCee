@@ -8,4 +8,5 @@ export function getActiveProvider(): LlmProvider {
   return new GroqProvider();
 }
 
-export type { ExtractionResult, LlmProvider, TermCategorization } from './types';
+export { LlmError } from './types';
+export type { LlmErrorKind, LlmProvider, PostingExtractionInput, PostingExtractionOutput, TermCategorization } from './types';

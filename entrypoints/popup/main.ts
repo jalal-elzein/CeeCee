@@ -22,14 +22,15 @@ const resultEl = document.querySelector<HTMLDivElement>('#result')!;
 
 extractButton.addEventListener('click', async () => {
   extractButton.disabled = true;
-  statusEl.textContent = 'Reading this page…';
+  // One wait for everything (design doc, "Merging the two passes" — Flow).
+  statusEl.textContent = 'Reading this page… this can take a few seconds.';
   resultEl.replaceChildren();
 
   try {
     const response: ExtractResponse = await browser.runtime.sendMessage({ type: 'ceecee:extract' });
     if (response?.ok) {
       statusEl.textContent = '';
-      resultEl.append(renderJobCard(response.record, response.outcome, response.score));
+      resultEl.append(renderJobCard(response.record, { outcome: response.outcome, score: response.score, llm: response.llm }));
     } else {
       statusEl.textContent = response?.error ?? 'Extraction failed.';
     }

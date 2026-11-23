@@ -7,3 +7,8 @@ import { storage } from '#imports';
 export const groqApiKey = storage.defineItem<string>('local:groqApiKey', {
   fallback: '',
 });
+
+/** Free text, passed to Groq as typed; blank means the default (see lib/providers/models.ts). */
+export const groqModel = storage.defineItem<string>('local:groqModel', {
+  fallback: '',
+});

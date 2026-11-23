@@ -1,4 +1,4 @@
-import type { HardRequirementDimension, Score, TermRequirementResult } from '@/lib/db';
+import type { HardRequirement, HardRequirementDimension, HardRequirementOutcome, Score, TermRequirementResult } from '@/lib/db';
 import type { JobRecordDraft } from '@/lib/extraction/pipeline';
 import { MIN_REQUIREMENTS_FOR_VERDICT, VERDICT_THRESHOLD } from '@/lib/scoring/score';
 import { element } from './dom';
@@ -54,12 +54,64 @@ function verdictText(score: Score): string {
   return `Below ${Math.round(VERDICT_THRESHOLD * 100)}%`;
 }
 
-function hardRequirementNotes(record: JobRecordDraft, score: Score): HTMLElement[] {
-  // Until the model pass extracts them, an empty list means "not checked", not "none stated".
-  if (record.hardRequirements.length === 0) {
-    return [element('p', 'hint', "Years of experience, degree and clearance requirements aren't checked yet.")];
+const EDUCATION_LABELS: Record<string, string> = {
+  none: 'No formal education',
+  high_school: 'High school',
+  associate: 'Associate degree',
+  bachelor: "Bachelor's",
+  master: "Master's",
+  doctorate: 'PhD',
+};
+
+/** "3–5 years", "Bachelor's (Master's preferred)", "Clearance: SC". */
+export function describeHardRequirement(requirement: HardRequirement): string {
+  const { dimension, minimum, preferred } = requirement;
+  if (dimension === 'yoe') {
+    if (minimum !== null && preferred !== null) return `${minimum}–${preferred} years`;
+    return minimum !== null ? `${minimum}+ years` : `${preferred}+ years preferred`;
   }
-  const notes: HTMLElement[] = [];
+  if (dimension === 'education') {
+    const label = (value: unknown) => EDUCATION_LABELS[String(value)] ?? String(value);
+    if (minimum !== null && preferred !== null) return `${label(minimum)} (${label(preferred)} preferred)`;
+    return minimum !== null ? label(minimum) : `${label(preferred)} preferred`;
+  }
+  const list = (value: unknown) => (Array.isArray(value) ? value.join(', ') : String(value));
+  const name = dimension === 'certification' ? 'Certifications' : 'Clearance';
+  if (minimum !== null && preferred !== null) return `${name}: ${list(minimum)} (${list(preferred)} preferred)`;
+  return minimum !== null ? `${name}: ${list(minimum)}` : `${name} preferred: ${list(preferred)}`;
+}
+
+const OUTCOME_MATCH: Record<HardRequirementOutcome, TermRequirementResult['match']> = {
+  pass: 'exact',
+  exceeds: 'exact',
+  fail: 'missing',
+  unevaluated: 'substitute',
+};
+
+const OUTCOME_DETAIL: Record<HardRequirementOutcome, string | null> = {
+  pass: null,
+  exceeds: 'exceeds',
+  fail: 'below',
+  unevaluated: 'not checked',
+};
+
+function hardRequirementNotes(record: JobRecordDraft, score: Score): HTMLElement[] {
+  // Without a full read, an empty list means "not checked", not "none stated".
+  if (!record.llm) return [element('p', 'hint', "Years of experience, degree and clearance requirements aren't checked without the full read.")];
+  if (record.hardRequirements.length === 0) return [element('p', 'hint', 'No experience, degree or clearance requirements stated.')];
+
+  const list = element('ul', 'term-chips');
+  record.hardRequirements.forEach((requirement, index) => {
+    const outcome = score.hardRequirements[index]?.outcome ?? 'unevaluated';
+    const chip = element('li', `match-${OUTCOME_MATCH[outcome]}`);
+    chip.append(element('span', undefined, describeHardRequirement(requirement)));
+    const detail = OUTCOME_DETAIL[outcome];
+    if (detail) chip.append(element('span', 'secondary-text', detail));
+    if (requirement.evidence) chip.title = requirement.evidence;
+    list.append(chip);
+  });
+
+  const notes: HTMLElement[] = [element('h3', undefined, 'Requirements'), list];
   const failed = score.hardRequirements.filter((result) => result.outcome === 'fail').map((result) => DIMENSION_LABELS[result.dimension]);
   if (failed.length > 0) notes.push(element('p', 'job-warning', `Below the stated minimum for ${failed.join(' and ')}.`));
   if (score.unevaluated.length > 0) {

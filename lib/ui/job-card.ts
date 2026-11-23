@@ -1,5 +1,6 @@
 import type { JobSection, Score } from '@/lib/db';
 import type { JobRecordDraft } from '@/lib/extraction/pipeline';
+import type { LlmStatus } from '@/lib/jobs/extract';
 import type { ExtractOutcome } from '@/lib/jobs/store';
 import { element } from './dom';
 import { renderScorePanel } from './score-panel';
@@ -44,7 +45,26 @@ function historyNote(record: JobRecordDraft, outcome: ExtractOutcome): string | 
   return null;
 }
 
-export function renderJobCard(record: JobRecordDraft, outcome: ExtractOutcome = 'new', score: Score | null = null): HTMLElement {
+/** Says what the LLM pass added or why it's missing; nothing when it ran. */
+function llmNote(llm: LlmStatus | null): HTMLElement | null {
+  if (!llm || llm.state === 'done' || llm.state === 'cached') return null;
+  if (llm.state === 'no-key') {
+    return element(
+      'p',
+      'hint',
+      "Add a Groq API key in Settings for the full read: experience and degree requirements, salary, and skills CeeCee doesn't know yet.",
+    );
+  }
+  return element('p', 'job-warning', `Couldn't complete the full read (${llm.message}) — showing what CeeCee found on its own. Try again in a moment.`);
+}
+
+export interface JobCardContext {
+  outcome?: ExtractOutcome;
+  score?: Score | null;
+  llm?: LlmStatus | null;
+}
+
+export function renderJobCard(record: JobRecordDraft, { outcome = 'new', score = null, llm = null }: JobCardContext = {}): HTMLElement {
   const card = element('article', 'job-card');
 
   card.append(element('h2', 'job-title', record.title ?? 'Untitled posting'));
@@ -54,6 +74,9 @@ export function renderJobCard(record: JobRecordDraft, outcome: ExtractOutcome = 
 
   const meta = element('ul', 'job-meta');
   const metaItems = [
+    record.salaryText ?? null,
+    record.employmentType ?? null,
+    record.seniority ?? null,
     record.sourcePlatform,
     record.postedDate ? `posted ${record.postedDate}` : null,
     `${Math.round(record.extractionConfidence * 100)}% confidence`,
@@ -65,6 +88,9 @@ export function renderJobCard(record: JobRecordDraft, outcome: ExtractOutcome = 
   if (outcome === 'unsaved') {
     card.append(element('p', 'job-warning', "Couldn't save this job, so it won't appear in your list. Try extracting again."));
   }
+
+  const note = llmNote(llm);
+  if (note) card.append(note);
 
   // Low-confidence extractions stay visible and labelled rather than being
   // quietly presented as complete.
@@ -104,7 +130,34 @@ export function renderJobCard(record: JobRecordDraft, outcome: ExtractOutcome = 
     }
     details.append(list);
   }
+
+  details.append(...mergeNotes(record));
   card.append(details);
 
   return card;
+}
+
+const FIELD_LABELS = { title: 'Title', company: 'Company', location: 'Location' } as const;
+
+/** What reconciling the page and the full read involved (design doc, "Clash rules"). */
+function mergeNotes(record: JobRecordDraft): HTMLElement[] {
+  const notes = record.extractionNotes;
+  if (!record.llm || !notes) return [element('p', 'hint', 'Read by CeeCee’s own rules only.')];
+
+  const items = [
+    `Full read by ${record.llm.model}.`,
+    ...notes.disagreements.map(
+      (disagreement) => `${FIELD_LABELS[disagreement.field]}: the page says “${disagreement.page}”, the full read says “${disagreement.llm}”. Kept the page’s.`,
+    ),
+    notes.ungroundedTerms > 0
+      ? `${notes.ungroundedTerms} ${notes.ungroundedTerms === 1 ? 'term' : 'terms'} from the full read weren’t in the posting word for word, so ${notes.ungroundedTerms === 1 ? 'it was' : 'they were'} dropped.`
+      : null,
+    notes.ungroundedRequirements > 0
+      ? `${notes.ungroundedRequirements} ${notes.ungroundedRequirements === 1 ? 'requirement' : 'requirements'} couldn’t be traced to the posting’s wording and ${notes.ungroundedRequirements === 1 ? 'was' : 'were'} dropped.`
+      : null,
+  ].filter((item): item is string => item !== null);
+
+  const list = element('ul', 'merge-notes');
+  for (const item of items) list.append(element('li', undefined, item));
+  return [element('h3', undefined, 'Notes'), list];
 }

@@ -47,6 +47,10 @@ export async function saveExtractedJob(draft: JobRecordDraft): Promise<SavedJob>
       existing = await db.jobs.where('[company+contentHash]').equals([draft.company, contentHash]).first();
     }
 
+    // Boards give a relative age ("2 hours ago") that gets coarser with
+    // every revisit ("3 weeks ago"), so the first reading is the most precise.
+    const postedDate = existing?.pageFields?.postedDate ?? existing?.postedDate ?? draft.pageFields?.postedDate ?? null;
+
     const record: JobRecord = existing
       ? {
           ...draft,
@@ -54,9 +58,11 @@ export async function saveExtractedJob(draft: JobRecordDraft): Promise<SavedJob>
           firstSeenAt: existing.firstSeenAt,
           sourceUrl: existing.sourceUrl,
           sourcePlatform: existing.sourcePlatform ?? draft.sourcePlatform,
-          // Boards give a relative age ("2 hours ago") that gets coarser with
-          // every revisit ("3 weeks ago"), so the first reading is the most precise.
-          postedDate: existing.postedDate ?? draft.postedDate,
+          postedDate: postedDate ?? undefined,
+          pageFields: draft.pageFields && { ...draft.pageFields, postedDate },
+          // The LLM layer is the extraction cache: kept while the text is
+          // unchanged, dropped when it changed, since it describes old text.
+          llm: existing.llm?.contentHash === contentHash ? existing.llm : undefined,
           contentHash,
         }
       : { ...draft, contentHash };

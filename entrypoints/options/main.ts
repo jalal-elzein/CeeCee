@@ -1,4 +1,6 @@
-import { groqApiKey } from '@/lib/settings';
+import { GroqProvider, keyHint, looksLikeGroqKey } from '@/lib/providers/groq';
+import { DEFAULT_GROQ_MODEL } from '@/lib/providers/models';
+import { groqApiKey, groqModel } from '@/lib/settings';
 import { mountProfileDetails } from './profile-details';
 import { mountTargetJobs } from './target-jobs';
 import './style.css';
@@ -11,15 +13,27 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     <h1>CeeCee Settings</h1>
 
     <form id="api-key-form" class="settings-section" aria-labelledby="api-key-heading">
-      <h2 id="api-key-heading">API key</h2>
-      <label for="groq-api-key">Groq API key</label>
-      <input id="groq-api-key" type="password" autocomplete="off" placeholder="gsk_…" />
+      <h2 id="api-key-heading">Groq</h2>
+      <label for="groq-api-key">API key</label>
+      <!-- "new-password", not "off": Firefox ignores "off" on password fields and may autofill a saved login here. -->
+      <input id="groq-api-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="gsk_…" />
       <p class="hint">
         Stored locally in your browser only — never sent anywhere but Groq.
         Get a key at
         <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>.
+        Only the job posting is sent, never your profile.
       </p>
-      <button type="submit">Save API key</button>
+      <label for="groq-model">Model</label>
+      <input id="groq-model" type="text" autocomplete="off" spellcheck="false" placeholder="${DEFAULT_GROQ_MODEL}" />
+      <p class="hint">
+        Any chat model ID from
+        <a href="https://console.groq.com/docs/models" target="_blank" rel="noopener">Groq's model list</a>.
+        Leave blank for ${DEFAULT_GROQ_MODEL}.
+      </p>
+      <div class="button-row">
+        <button type="submit">Save</button>
+        <button type="button" id="test-groq">Test connection</button>
+      </div>
       <p id="api-key-status" class="status" role="status"></p>
     </form>
 
@@ -36,10 +50,35 @@ const apiKeyStatus = document.querySelector<HTMLParagraphElement>('#api-key-stat
 void mountTargetJobs(document.querySelector<HTMLElement>('#target-jobs')!);
 void mountProfileDetails(document.querySelector<HTMLElement>('#profile')!);
 
-apiKeyInput.value = await groqApiKey.getValue();
+const modelInput = document.querySelector<HTMLInputElement>('#groq-model')!;
+const testButton = document.querySelector<HTMLButtonElement>('#test-groq')!;
+
+/** Lets the user compare against the Groq console without revealing the key, and flags keys that can't be Groq's. */
+const describeKey = (key: string) =>
+  looksLikeGroqKey(key)
+    ? `The key is ${keyHint(key)}.`
+    : `The key is ${keyHint(key)}. That doesn't look like a Groq key: those start with gsk_ and contain only letters and digits.`;
+
+const savedKey = await groqApiKey.getValue();
+apiKeyInput.value = savedKey;
+modelInput.value = await groqModel.getValue();
+if (savedKey) apiKeyStatus.textContent = `Saved. ${describeKey(savedKey)}`;
 
 apiKeyForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  await groqApiKey.setValue(apiKeyInput.value.trim());
-  apiKeyStatus.textContent = 'Saved.';
+  const key = apiKeyInput.value.trim();
+  await Promise.all([groqApiKey.setValue(key), groqModel.setValue(modelInput.value.trim())]);
+  apiKeyStatus.textContent = key ? `Saved. ${describeKey(key)}` : 'Saved, without a key.';
+});
+
+// Tests what's typed, saved or not, so a bad key is caught before it's used.
+testButton.addEventListener('click', async () => {
+  testButton.disabled = true;
+  apiKeyStatus.textContent = 'Testing…';
+  try {
+    const { message } = await new GroqProvider().testConnection(apiKeyInput.value, modelInput.value);
+    apiKeyStatus.textContent = message;
+  } finally {
+    testButton.disabled = false;
+  }
 });

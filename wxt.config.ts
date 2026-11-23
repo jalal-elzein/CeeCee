@@ -19,5 +19,9 @@ export default defineConfig({
     //   - storage: local settings (API key, user profile) via WXT's storage
     //     wrapper; job data itself lives in IndexedDB, not this API.
     permissions: ['activeTab', 'scripting', 'storage'],
+    // The LLM provider's API only — not a page CeeCee reads, so it leaves
+    // the "no broad host permissions" decision above intact. Needed for the
+    // background worker's cross-origin request to Groq.
+    host_permissions: ['https://api.groq.com/*'],
   },
 });

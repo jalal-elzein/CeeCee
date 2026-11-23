@@ -1,0 +1,135 @@
+import { db, type JobRecord, type LlmExtraction, type LlmFields } from '@/lib/db';
+import { locateAll, mergeExtraction } from '@/lib/extraction/merge';
+import { buildJobRecord, type JobRecordDraft } from '@/lib/extraction/pipeline';
+import type { ReadablePage } from '@/lib/extraction/readable-page';
+import { segmentPosting } from '@/lib/extraction/segmentation';
+import { getActiveProvider, LlmError, type LlmErrorKind, type LlmProvider } from '@/lib/providers';
+import { mergeAndStore, ruleBasedLayer, TermResolver } from './layers';
+import { saveExtractedJob, type ExtractOutcome } from './store';
+
+/** How long the popup waits on the model before showing the rule-based result alone. */
+export const LLM_TIMEOUT_MS = 20_000;
+
+/** What happened to the LLM pass, so the card can say so (design doc, "every failure degrades to something actionable"). */
+export type LlmStatus =
+  | { state: 'done' }
+  /** The posting is unchanged since its last read; the stored layer was reused. */
+  | { state: 'cached' }
+  | { state: 'no-key' }
+  | { state: 'failed'; kind: LlmErrorKind; message: string };
+
+export interface ExtractResult {
+  record: JobRecordDraft;
+  outcome: ExtractOutcome;
+  llm: LlmStatus;
+}
+
+/** Concurrent requests for the same version of a job share one call. */
+const inFlight = new Map<string, Promise<LlmExtraction>>();
+
+/**
+ * Fields the model claims the page states must actually appear on it —
+ * the same grounding as terms, done here because the page isn't stored.
+ * Employment type and seniority may be inferred, so they pass through.
+ */
+function groundFields(fields: LlmFields, page: ReadablePage, head: string, description: string): LlmFields {
+  const pageText = [page.pageTitle, head, description].join('\n');
+  const onPage = (value: string | null) => (value && locateAll(pageText, value).length > 0 ? value : null);
+  return {
+    ...fields,
+    title: onPage(fields.title),
+    company: onPage(fields.company),
+    location: onPage(fields.location),
+    salary: fields.salary && locateAll(description, fields.salary.text).length > 0 ? fields.salary : null,
+  };
+}
+
+async function readWithLlm(provider: LlmProvider, draft: JobRecordDraft, contentHash: string, page: ReadablePage): Promise<LlmExtraction> {
+  const key = `${draft.id}:${contentHash}`;
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+
+  const { head } = segmentPosting(page.markdown);
+  const call = provider
+    .extractJobPosting(
+      {
+        pageTitle: page.pageTitle,
+        head,
+        description: draft.rawDescription,
+        knownTerms: [...new Set(draft.extractedTerms.map((term) => term.surfaceForm))],
+      },
+      { signal: AbortSignal.timeout(LLM_TIMEOUT_MS) },
+    )
+    .then(
+      (reply): LlmExtraction => ({
+        contentHash,
+        model: reply.model,
+        extractedAt: Date.now(),
+        terms: reply.terms,
+        hardRequirements: reply.hardRequirements,
+        fields: groundFields(reply.fields, page, head, draft.rawDescription),
+      }),
+    )
+    .finally(() => inFlight.delete(key));
+  inFlight.set(key, call);
+  return call;
+}
+
+function statusOf(error: unknown): LlmStatus {
+  if (error instanceof LlmError) return error.kind === 'no-key' ? { state: 'no-key' } : { state: 'failed', kind: error.kind, message: error.message };
+  return { state: 'failed', kind: 'api', message: error instanceof Error ? error.message : String(error) };
+}
+
+/**
+ * One click of "Extract": the rule-based pass, save, the LLM pass (unless
+ * the posting is unchanged since its last read), merge, store. Returns once,
+ * with everything (design doc, "Merging the two passes" — Flow).
+ */
+export async function extractPosting(page: ReadablePage, provider: LlmProvider = getActiveProvider()): Promise<ExtractResult> {
+  const active = await db.taxonomyEntries.where('status').equals('active').toArray();
+  const draft = buildJobRecord({ page, entries: active });
+
+  let saved: JobRecord | null = null;
+  let outcome: ExtractOutcome = 'unsaved';
+  try {
+    ({ record: saved, outcome } = await saveExtractedJob(draft));
+  } catch (error) {
+    // Storage failing shouldn't cost the user the extraction they're looking at.
+    console.error('[ceecee] saving the extraction failed', error);
+  }
+
+  let llm: LlmExtraction | null = null;
+  let status: LlmStatus;
+  if (saved?.llm && saved.llm.contentHash === saved.contentHash) {
+    llm = saved.llm;
+    status = { state: 'cached' };
+  } else {
+    try {
+      llm = await readWithLlm(provider, saved ?? draft, saved?.contentHash ?? 'unsaved', page);
+      status = { state: 'done' };
+    } catch (error) {
+      status = statusOf(error);
+      if (status.state === 'failed') console.warn('[ceecee] the LLM pass failed', error);
+    }
+  }
+
+  if (!saved) {
+    const resolver = new TermResolver(await db.taxonomyEntries.toArray().catch(() => active));
+    return { record: mergeExtraction({ ruleBased: draft, llm, resolve: resolver.resolve }), outcome, llm: status };
+  }
+
+  const record = await db.transaction('rw', db.jobs, db.taxonomyEntries, async () => {
+    const current = await db.jobs.get(saved.id);
+    // Re-extracted with different text while the model was reading: this
+    // result describes old text, and the newer run makes its own call.
+    const fresh = current?.contentHash === saved.contentHash;
+    const base = fresh ? current : saved;
+    const entries = await db.taxonomyEntries.toArray();
+    const resolver = new TermResolver(entries);
+    const ruleBased = ruleBasedLayer(base, entries.filter((entry) => entry.status === 'active'));
+    if (!fresh) return mergeExtraction({ ruleBased, llm: current?.llm ?? null, resolve: resolver.resolve }) as JobRecord;
+    return mergeAndStore(ruleBased, llm, resolver);
+  });
+
+  return { record, outcome, llm: status };
+}

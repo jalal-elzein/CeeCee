@@ -225,6 +225,13 @@ button {
   opacity: 0.75;
 }
 
+.merge-notes {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
 .extraction-details summary {
   cursor: pointer;
   font-size: 0.8rem;

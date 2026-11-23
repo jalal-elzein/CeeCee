@@ -1,5 +1,5 @@
 import type { ExtractedTerm, TermRequirementResult, TermSection } from '@/lib/db';
-import { SCORED_CATEGORIES, type ScoringTaxonomy } from './taxonomy';
+import { isScoredCategory, type ScoringTaxonomy } from './taxonomy';
 
 /** Credit for a requirement met only by a substitute (design doc, "Substitution groups"). */
 export const SUBSTITUTE_CREDIT = 0.5;
@@ -33,7 +33,7 @@ export function matchRequirements(
   const sectionOf = new Map<string, TermSection>();
   for (const term of terms) {
     const entry = term.resolvedEntryId ? taxonomy.entries.get(term.resolvedEntryId) : undefined;
-    if (!entry || entry.status !== 'active' || !SCORED_CATEGORIES.has(entry.category)) continue;
+    if (!entry || entry.status !== 'active' || !isScoredCategory(entry.category)) continue;
     const current = sectionOf.get(entry.id);
     if (!current || SECTION_ORDER.indexOf(term.section) < SECTION_ORDER.indexOf(current)) sectionOf.set(entry.id, term.section);
   }
