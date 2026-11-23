@@ -24,4 +24,12 @@ export default defineConfig({
     // background worker's cross-origin request to Groq.
     host_permissions: ['https://api.groq.com/*'],
   },
+  zip: {
+    // The Firefox sources ZIP doesn't read .gitignore, so anything kept out
+    // of git for a reason must be kept out of it here too:
+    //   - raw page captures come from a logged-in session and carry
+    //     personal data (see .gitignore);
+    //   - raw O*NET exports are large and only rebuild public/onet/seed.json.
+    excludeSources: ['tests/fixtures/pages/raw/**', 'lib/onet/*.json'],
+  },
 });
