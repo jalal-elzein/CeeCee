@@ -20,6 +20,8 @@ export interface ApplyCuratedSeedResult {
   groups: number;
   /** Pre-existing entries (O*NET seeds, profile candidates) folded into a curated entry. */
   merged: number;
+  /** Curated entries from an earlier seed version, no longer in the seed, demoted to candidates. */
+  retired: number;
 }
 
 /**
@@ -114,9 +116,19 @@ export async function applyCuratedSeed(families: readonly CuratedFamily[] = CURA
     const staleGroups = (await db.taxonomyGroups.where('id').startsWith('curated-group:').primaryKeys()).filter((key) => !groupIds.has(key));
     const writtenIds = new Set(written.map((entry) => entry.id));
     const untouched = existing.filter((entry) => !writtenIds.has(entry.id) && !remap.has(entry.id));
-    const cleaned = untouched
-      .filter((entry) => entry.groupIds.some((groupId) => staleGroups.includes(groupId)))
-      .map((entry) => ({ ...entry, groupIds: entry.groupIds.filter((groupId) => !staleGroups.includes(groupId)) }));
+    let retired = 0;
+    const cleaned = untouched.flatMap((entry): TaxonomyEntry[] => {
+      // A curated entry the seed no longer contains stops matching: it becomes
+      // a candidate like any term the taxonomy hasn't vetted, keeping its
+      // occurrence count rather than vanishing.
+      if (entry.source === 'curated') {
+        if (entry.status === 'candidate' && entry.groupIds.length === 0 && entry.satisfiesIds.length === 0) return [];
+        retired += 1;
+        return [{ ...entry, status: 'candidate', groupIds: [], satisfiesIds: [] }];
+      }
+      if (!entry.groupIds.some((groupId) => staleGroups.includes(groupId))) return [];
+      return [{ ...entry, groupIds: entry.groupIds.filter((groupId) => !staleGroups.includes(groupId)) }];
+    });
 
     await db.taxonomyGroups.bulkDelete(staleGroups);
     await db.taxonomyGroups.bulkPut(groups);
@@ -124,7 +136,7 @@ export async function applyCuratedSeed(families: readonly CuratedFamily[] = CURA
     await db.taxonomyEntries.bulkPut([...written, ...cleaned]);
     if (remap.size > 0) await repointJobs(remap);
 
-    return { entries: written.length, groups: groups.length, merged: remap.size };
+    return { entries: written.length, groups: groups.length, merged: remap.size, retired };
   });
 }
 

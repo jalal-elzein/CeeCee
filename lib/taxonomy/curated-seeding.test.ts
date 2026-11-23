@@ -112,6 +112,19 @@ describe('applyCuratedSeed', () => {
     expect(await db.taxonomyEntries.count()).toBe(before);
   });
 
+  it('demotes entries dropped from the seed so they stop matching', async () => {
+    const seed = (names: string[]): CuratedFamily[] => [
+      { family: 'Test', category: 'domain', entries: names.map((name) => ({ name })), groups: [] },
+    ];
+    await applyCuratedSeed(seed(['Machine learning', 'Data science']));
+    const result = await applyCuratedSeed(seed(['Machine learning']));
+
+    expect(result.retired).toBe(1);
+    expect(await db.taxonomyEntries.get('curated:data-science')).toMatchObject({ status: 'candidate', groupIds: [], satisfiesIds: [] });
+    expect((await db.taxonomyEntries.get('curated:machine-learning'))?.status).toBe('active');
+    expect((await applyCuratedSeed(seed(['Machine learning']))).retired).toBe(0);
+  });
+
   it('removes groups dropped from the seed, and references to them', async () => {
     const family = (groups: CuratedFamily['groups']): CuratedFamily[] => [
       { family: 'Test', category: 'tool', entries: [{ name: 'Alpha' }, { name: 'Beta' }, { name: 'Gamma' }], groups },

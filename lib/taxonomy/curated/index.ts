@@ -13,7 +13,7 @@ export type { CuratedEntry, CuratedFamily, CuratedGroup } from './types';
  * Bump when the seed's content changes, so installs that already applied
  * an older version know to re-apply it.
  */
-export const CURATED_SEED_VERSION = 1;
+export const CURATED_SEED_VERSION = 2;
 
 export const CURATED_FAMILIES: readonly CuratedFamily[] = [
   cloudPlatforms,

@@ -153,3 +153,86 @@ button {
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
   border-radius: 999px;
 }
+
+/* Score panel */
+
+.score-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.score-headline {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.score-headline {
+  flex-wrap: wrap;
+  row-gap: 0.3rem;
+}
+
+.score-figure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+
+.score-value {
+  font-size: 1.6rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-caption {
+  font-size: 0.75rem;
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.score-figure-secondary .score-value {
+  font-size: 1.05rem;
+}
+
+.verdict {
+  padding: 0.15rem 0.55rem;
+  font-size: 0.78rem;
+  border-radius: 999px;
+}
+
+.verdict-yes {
+  background: color-mix(in srgb, light-dark(#1e7d32, #81c995) 18%, transparent);
+}
+
+.verdict-no {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.term-chips li.match-exact,
+.term-chips li.match-satisfied {
+  border-color: color-mix(in srgb, light-dark(#1e7d32, #81c995) 60%, transparent);
+}
+
+.term-chips li.match-substitute {
+  border-style: dashed;
+  border-color: color-mix(in srgb, light-dark(#a15c00, #fdd663) 70%, transparent);
+}
+
+.term-chips li.match-missing {
+  opacity: 0.75;
+}
+
+.extraction-details summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.extraction-details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}

@@ -1,14 +1,19 @@
-import { db } from '@/lib/db';
+import { db, type Score } from '@/lib/db';
 import { buildJobRecord, type JobRecordDraft } from '@/lib/extraction/pipeline';
 import type { ReadablePage } from '@/lib/extraction/readable-page';
 import { saveExtractedJob, type ExtractOutcome } from '@/lib/jobs/store';
+import { scoreJob } from '@/lib/scoring/score';
+import { loadScoringContext, rescoreAllJobs, scoreAndStoreJob } from '@/lib/scoring/store';
 import { ensureCuratedSeed } from '@/lib/taxonomy/curated-seeding';
 
 /** Seeding problems are logged, never surfaced: extraction still works on whatever taxonomy exists. */
 async function ensureCuratedSeedSafely(): Promise<void> {
   try {
     const result = await ensureCuratedSeed();
-    if (result) console.info('[ceecee] curated taxonomy applied', result);
+    if (!result) return;
+    console.info('[ceecee] curated taxonomy applied', result);
+    // New groups and links change what saved jobs score.
+    await rescoreAllJobs();
   } catch (error) {
     console.error('[ceecee] applying the curated taxonomy failed', error);
   }
@@ -18,7 +23,7 @@ async function ensureCuratedSeedSafely(): Promise<void> {
 const PAGE_READ_TIMEOUT_MS = 15_000;
 
 export type ExtractResponse =
-  | { ok: true; record: JobRecordDraft; outcome: ExtractOutcome }
+  | { ok: true; record: JobRecordDraft; outcome: ExtractOutcome; score: Score | null }
   | { ok: false; error: string };
 
 // Background service worker: orchestrates extraction. Owns the only call
@@ -85,12 +90,26 @@ export default defineBackground(() => {
 
     // A storage failure shouldn't cost the user the extraction they're
     // looking at (design doc, "every failure degrades to something actionable").
+    let record: JobRecordDraft = draft;
+    let outcome: ExtractOutcome = 'unsaved';
     try {
-      const { record, outcome } = await saveExtractedJob(draft);
-      return { ok: true, record, outcome };
+      ({ record, outcome } = await saveExtractedJob(draft));
     } catch (error) {
       console.error('[ceecee] saving the extraction failed', error);
-      return { ok: true, record: draft, outcome: 'unsaved' };
+    }
+
+    return { ok: true, record, outcome, score: await scoreSafely(record, outcome !== 'unsaved') };
+  }
+
+  /** A scoring failure leaves the card without a score rather than failing the extraction. */
+  async function scoreSafely(record: JobRecordDraft, saved: boolean): Promise<Score | null> {
+    try {
+      if (saved) return await scoreAndStoreJob(record);
+      const { profile, taxonomy } = await loadScoringContext();
+      return scoreJob(record, profile, taxonomy);
+    } catch (error) {
+      console.error('[ceecee] scoring the extraction failed', error);
+      return null;
     }
   }
 });

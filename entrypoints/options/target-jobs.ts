@@ -2,6 +2,7 @@ import type { TargetJob, TargetJobOccupation } from '@/lib/db';
 import { loadOnetSeed } from '@/lib/onet/loader';
 import type { OnetSeed } from '@/lib/onet/types';
 import { getUserProfile, MAX_TARGET_JOBS, saveTargetJobs } from '@/lib/profile';
+import { rescoreAllJobsInBackground } from '@/lib/scoring/store';
 import { findJobTitleMatches, jobTitleKey, type JobTitleMatch } from '@/lib/taxonomy/title-matching';
 
 const MIN_QUERY_LENGTH = 2;
@@ -261,6 +262,8 @@ export async function mountTargetJobs(container: HTMLElement): Promise<void> {
     statusEl.textContent = 'Saving…';
     try {
       const { insertedCount, alreadyPresentCount } = await saveTargetJobs(saving);
+      // New vocabulary can resolve terms in saved jobs differently, so they're re-scored.
+      rescoreAllJobsInBackground();
       const changedSince = selected !== saving;
       hasUnsavedChanges = changedSince;
 

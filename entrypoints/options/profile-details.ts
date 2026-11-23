@@ -6,6 +6,7 @@ import {
   saveProfileDetails,
   type ProfileDetails,
 } from '@/lib/profile';
+import { rescoreAllJobsInBackground } from '@/lib/scoring/store';
 import { loadActiveEntries } from '@/lib/taxonomy/profile-terms';
 import { createTermListField, type TermListField } from './term-list-field';
 
@@ -201,6 +202,8 @@ export async function mountProfileDetails(container: HTMLElement): Promise<void>
     statusEl.textContent = 'Saving…';
     try {
       await saveProfileDetails(toSave);
+      // Scores depend on the profile, so every saved job is re-scored against the new one.
+      rescoreAllJobsInBackground();
       hasUnsavedChanges = false;
       statusEl.textContent = 'Saved.';
     } catch (error) {

@@ -1,6 +1,8 @@
-import type { JobSection } from '@/lib/db';
+import type { JobSection, Score } from '@/lib/db';
 import type { JobRecordDraft } from '@/lib/extraction/pipeline';
 import type { ExtractOutcome } from '@/lib/jobs/store';
+import { element } from './dom';
+import { renderScorePanel } from './score-panel';
 
 /**
  * Renders an extracted posting. Built as a pure function so it can be
@@ -21,16 +23,6 @@ const SECTION_LABELS: Record<JobSection['kind'], string> = {
   other: 'Other',
 };
 
-function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 /** One entry per distinct term, with how many times it appeared. */
 function countTerms(record: JobRecordDraft): { surfaceForm: string; count: number }[] {
@@ -52,7 +44,7 @@ function historyNote(record: JobRecordDraft, outcome: ExtractOutcome): string | 
   return null;
 }
 
-export function renderJobCard(record: JobRecordDraft, outcome: ExtractOutcome = 'new'): HTMLElement {
+export function renderJobCard(record: JobRecordDraft, outcome: ExtractOutcome = 'new', score: Score | null = null): HTMLElement {
   const card = element('article', 'job-card');
 
   card.append(element('h2', 'job-title', record.title ?? 'Untitled posting'));
@@ -80,6 +72,12 @@ export function renderJobCard(record: JobRecordDraft, outcome: ExtractOutcome = 
     card.append(element('p', 'job-warning', "CeeCee only partly understood this page — check the details before relying on them."));
   }
 
+  card.append(renderScorePanel(record, score));
+
+  // How the page was read: useful when a score looks wrong, noise otherwise.
+  const details = element('details', 'extraction-details');
+  details.append(element('summary', undefined, 'How CeeCee read this page'));
+
   const sections = record.sections.filter((section) => section.length > 0);
   if (sections.length > 0) {
     const list = element('ul', 'job-sections');
@@ -89,19 +87,13 @@ export function renderJobCard(record: JobRecordDraft, outcome: ExtractOutcome = 
       item.append(element('span', 'secondary-text', section.heading ?? `${section.length} chars`));
       list.append(item);
     }
-    card.append(element('h3', undefined, 'Sections'), list);
+    details.append(element('h3', undefined, 'Sections'), list);
   }
 
   const terms = countTerms(record);
-  card.append(element('h3', undefined, `Skills found (${terms.length})`));
+  details.append(element('h3', undefined, `Terms recognized (${terms.length})`));
   if (terms.length === 0) {
-    card.append(
-      element(
-        'p',
-        'hint',
-        "No terms CeeCee recognizes yet. Its vocabulary grows as you add target jobs and extract more postings.",
-      ),
-    );
+    details.append(element('p', 'hint', 'None yet. The vocabulary grows as you add target jobs and extract more postings.'));
   } else {
     const list = element('ul', 'term-chips');
     for (const { surfaceForm, count } of terms) {
@@ -110,8 +102,9 @@ export function renderJobCard(record: JobRecordDraft, outcome: ExtractOutcome = 
       if (count > 1) chip.append(element('span', 'secondary-text', `×${count}`));
       list.append(chip);
     }
-    card.append(list);
+    details.append(list);
   }
+  card.append(details);
 
   return card;
 }

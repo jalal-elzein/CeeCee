@@ -32,9 +32,14 @@ export const domains: CuratedFamily = {
   family: 'Domains',
   category: 'domain',
   entries: [
+    // Deliberately absent: Artificial intelligence, Data science, Data
+    // analysis, Statistics, Software engineering. They're named in nearly
+    // every technical posting, mostly in passing ("use AI tools"), and a
+    // posting yields few enough scored terms that each one missing from a
+    // profile cost a large share of the score without saying anything about
+    // fit. Re-adding one makes it count again for every posting.
     { name: 'Machine learning', aliases: ['ML', 'machine-learning'] },
     { name: 'Deep learning', aliases: ['deep-learning', 'neural networks'] },
-    { name: 'Artificial intelligence', aliases: ['AI'] },
     { name: 'Natural language processing', aliases: ['NLP'] },
     { name: 'Computer vision' },
     { name: 'Large language models', aliases: ['LLM', 'LLMs', 'large language model'] },
@@ -65,15 +70,11 @@ export const domains: CuratedFamily = {
     { name: 'Fraud detection' },
     { name: 'Speech recognition', aliases: ['ASR', 'automatic speech recognition'] },
     { name: 'Bayesian statistics', aliases: ['Bayesian inference', 'Bayesian methods', 'Bayesian modelling', 'Bayesian modeling'] },
-    { name: 'Statistics' },
     { name: 'Experimental design', aliases: ['design of experiments', 'experiment design'] },
     { name: 'Feature engineering' },
     { name: 'Data visualization', aliases: ['data visualisation', 'data viz'] },
     { name: 'Data engineering' },
-    { name: 'Data science' },
-    { name: 'Data analysis', aliases: ['data analytics'] },
     { name: 'Distributed systems' },
-    { name: 'Software engineering' },
     { name: 'Computer science' },
     { name: 'Mathematics', aliases: ['maths', 'math'] },
     { name: 'Physics' },

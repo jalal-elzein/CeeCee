@@ -116,12 +116,61 @@ export interface TaxonomyGroup {
   versionAdded: number;
 }
 
+/**
+ * How a requirement was met: named directly in the profile, satisfied by
+ * something in it (SageMaker for AWS), met by a substitute (AWS for Azure),
+ * or not at all.
+ */
+export type RequirementMatch = 'exact' | 'satisfied' | 'substitute' | 'missing';
+
+/** One requirement in the match score: a term the posting asked for, or several interchangeable ones it listed together. */
+export interface TermRequirementResult {
+  /** The strongest section any of its terms appeared in. Preferred requirements are bonuses, outside the percentage. */
+  section: TermSection;
+  /** Canonical names of what the posting named — several when it listed alternatives ("AWS, GCP or Azure"). */
+  named: string[];
+  credit: 0 | 0.5 | 1;
+  match: RequirementMatch;
+  /** The profile term that earned the credit, e.g. "SageMaker" for AWS or "AWS" for Azure. */
+  via: string | null;
+  /** The substitution group that linked them, when matched by substitute. */
+  group: string | null;
+}
+
+/** Three outcomes plus "can't tell" (design doc, "Three outcomes per requirement, not two"). */
+export type HardRequirementOutcome = 'fail' | 'pass' | 'exceeds' | 'unevaluated';
+
+export interface HardRequirementResult {
+  dimension: HardRequirementDimension;
+  outcome: HardRequirementOutcome;
+}
+
+/**
+ * Derived, never irreplaceable: one row per job, rebuilt whenever the
+ * profile or taxonomy changes (design doc, "Scores are recomputed, never
+ * frozen").
+ */
 export interface Score {
   id?: number;
   jobId: string;
-  matchScore: number;
-  verdict: boolean;
+  /**
+   * Share of credit over the required requirements (everything not in a
+   * preferred section), 0–1. Null when there's nothing to compare —
+   * `unavailable` says why — or when the posting only lists nice-to-haves.
+   */
+  requiredScore: number | null;
+  /** The same over every requirement, nice-to-haves included. Null only when `unavailable` is set. */
+  overallScore: number | null;
+  /**
+   * True only when no hard requirement fails and the required score is at
+   * least 80%. False on any failed hard requirement. Otherwise null when
+   * there's no required score, or too few required requirements to judge.
+   */
+  verdict: boolean | null;
+  unavailable: 'empty-profile' | 'no-job-terms' | null;
   unevaluated: HardRequirementDimension[];
+  requirements: TermRequirementResult[];
+  hardRequirements: HardRequirementResult[];
   taxonomyVersion: number;
   computedAt: number;
 }
