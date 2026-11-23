@@ -150,8 +150,8 @@ describe('GroqProvider.extractJobPosting', () => {
   });
 
   it("says so when the key can't be a Groq key", async () => {
-    const { groq } = provider([failure(401, 'Invalid API Key')], { apiKey: 'sk-ant-api03-abc-Khw' });
-    await expect(groq.extractJobPosting(INPUT)).rejects.toThrow(/sk-a…-Khw.*doesn't look like a Groq key/);
+    const { groq } = provider([failure(401, 'Invalid API Key')], { apiKey: 'sk-ant-api03-abc-WXYZ' });
+    await expect(groq.extractJobPosting(INPUT)).rejects.toThrow(/sk-a…WXYZ.*doesn't look like a Groq key/);
   });
 
   it('tells a refused request apart from an invalid key', async () => {
