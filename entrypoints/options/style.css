@@ -254,6 +254,26 @@ input[aria-invalid='true'] {
   overflow-wrap: anywhere;
 }
 
+.import-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.import-preview p {
+  margin: 0;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
 .vocabulary-add {
   display: flex;
   flex-direction: column;
