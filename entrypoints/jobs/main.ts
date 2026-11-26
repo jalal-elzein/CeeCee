@@ -10,7 +10,11 @@ import {
   SAVED_COLLECTION_ID,
   setSaved,
 } from '@/lib/tracking/collections';
-import { deleteJob, listJobs, type JobListRow, type JobListSort, type JobListView } from '@/lib/tracking/list';
+import { storage } from '#imports';
+import { isScoredCategory } from '@/lib/scoring/taxonomy';
+import { isFilterActive, type JobFilter } from '@/lib/tracking/filters';
+import { deleteJob, listJobs, SORT_LABELS, type JobListRow, type JobListSort, type JobListView } from '@/lib/tracking/list';
+import { createFiltersPanel } from './filters-panel';
 import { element } from '@/lib/ui/dom';
 import { renderJobDetails } from '@/lib/ui/job-details';
 import { verdictText } from '@/lib/ui/score-panel';
@@ -28,6 +32,9 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <a href="#" id="open-options">Settings</a>
     </header>
 
+    <input id="job-search" class="job-search" type="search" autocomplete="off" spellcheck="false"
+      placeholder='Search: words, "exact phrases", -exclude' aria-label="Search jobs" />
+
     <div class="toolbar">
       <div class="view-tabs" role="group" aria-label="Show">
         <button type="button" data-view="saved">Saved</button>
@@ -35,14 +42,12 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <button type="button" data-view="all">All extracted</button>
       </div>
       <label>Collection <select id="collection-filter"></select></label>
-      <label>Sort
-        <select id="sort">
-          <option value="best-match">Best match</option>
-          <option value="overall-match">Best match, with nice-to-haves</option>
-          <option value="newest">Newest</option>
-        </select>
-      </label>
+      <label>Sort <select id="sort"></select></label>
     </div>
+
+    <details id="filters" class="filters-panel">
+      <summary>Filters <span id="filter-count" class="filter-count"></span></summary>
+    </details>
 
     <details class="collections-panel">
       <summary>Manage collections</summary>
@@ -55,6 +60,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     </details>
 
     <p id="status" class="status" role="status"></p>
+    <p id="result-count" class="result-count" aria-live="polite"></p>
     <ul id="job-list" class="job-list"></ul>
   </main>
 `;
@@ -67,8 +73,39 @@ const newCollectionForm = document.querySelector<HTMLFormElement>('#new-collecti
 const newCollectionName = document.querySelector<HTMLInputElement>('#new-collection-name')!;
 const statusEl = document.querySelector<HTMLParagraphElement>('#status')!;
 const jobList = document.querySelector<HTMLUListElement>('#job-list')!;
+const searchInput = document.querySelector<HTMLInputElement>('#job-search')!;
+const filtersEl = document.querySelector<HTMLDetailsElement>('#filters')!;
+const filterCount = document.querySelector<HTMLSpanElement>('#filter-count')!;
+const resultCount = document.querySelector<HTMLParagraphElement>('#result-count')!;
 
-const state: { view: JobListView; collectionId: string | null; sort: JobListSort } = { view: 'saved', collectionId: null, sort: 'best-match' };
+for (const [value, label] of Object.entries(SORT_LABELS)) sortSelect.append(Object.assign(element('option', undefined, label), { value }));
+
+interface PageState {
+  view: JobListView;
+  collectionId: string | null;
+  sort: JobListSort;
+  filter: JobFilter;
+}
+
+/** What the page shows, remembered between visits: a per-browser convenience, not job data. */
+const pageState = storage.defineItem<PageState>('local:jobsPageState', {
+  fallback: { view: 'saved', collectionId: null, sort: 'best-match', filter: {} },
+});
+const state: PageState = await pageState.getValue();
+if (!(state.sort in SORT_LABELS)) state.sort = 'best-match';
+searchInput.value = state.filter.search ?? '';
+sortSelect.value = state.sort;
+
+const filtersPanel = createFiltersPanel(filtersEl, (filter) => {
+  state.filter = filter;
+  void render();
+});
+
+/** How many filter fields are narrowing the list, for the panel's summary. Search is counted separately, as it has its own box. */
+function activeFilterCount(filter: JobFilter): number {
+  const { search: _search, ...rest } = filter;
+  return Object.entries(rest).filter(([key, value]) => isFilterActive({ [key]: value })).length;
+}
 
 const EMPTY: Record<JobListView, string> = {
   saved: 'No saved jobs yet. Extract a posting and press Save, or look under All extracted.',
@@ -237,7 +274,8 @@ function detailsPanel(row: JobListRow, collections: Collection[], entries: Reado
 }
 
 function renderCollections(collections: Collection[]): void {
-  const current = collectionFilter.value;
+  // From the state, not the dropdown: on the first draw the dropdown is still empty.
+  const current = state.collectionId ?? '';
   collectionFilter.replaceChildren(Object.assign(element('option', undefined, 'All'), { value: '' }));
   for (const collection of collections.filter((item) => item.id !== SAVED_COLLECTION_ID)) {
     collectionFilter.append(Object.assign(element('option', undefined, collection.name), { value: collection.id }));
@@ -270,12 +308,40 @@ async function render(): Promise<void> {
   const collections = await listCollections();
   renderCollections(collections);
   for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
+  void pageState.setValue(state);
 
-  const [rows, allEntries] = await Promise.all([listJobs(state), db.taxonomyEntries.toArray()]);
+  const [{ rows, totalInView }, allEntries] = await Promise.all([listJobs(state), db.taxonomyEntries.toArray()]);
   const entries = new Map(allEntries.map((entry) => [entry.id, entry]));
+
+  // "Mentions" offers the vocabulary terms that count toward scores.
+  const skills = allEntries
+    .filter((entry) => entry.status === 'active' && isScoredCategory(entry.category))
+    .map((entry) => ({ id: entry.id, name: entry.canonicalName }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  filtersPanel.render(state.filter, skills);
+  const active = activeFilterCount(state.filter);
+  filterCount.textContent = active > 0 ? `(${active} on)` : '';
+
+  const narrowed = isFilterActive(state.filter);
+  resultCount.textContent =
+    totalInView === 0 ? '' : narrowed ? `Showing ${rows.length} of ${totalInView} ${totalInView === 1 ? 'job' : 'jobs'}` : `${totalInView} ${totalInView === 1 ? 'job' : 'jobs'}`;
+
   jobList.replaceChildren(...rows.map((row) => jobRow(row, collections, entries)));
-  if (rows.length === 0) jobList.append(element('li', 'empty', state.collectionId ? 'No jobs in this collection here.' : EMPTY[state.view]));
+  if (rows.length === 0) {
+    const message = narrowed && totalInView > 0 ? 'No jobs match this search and these filters.' : state.collectionId ? 'No jobs in this collection here.' : EMPTY[state.view];
+    jobList.append(element('li', 'empty', message));
+  }
 }
+
+// Typing narrows as you go, without redrawing on every keystroke.
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.filter = { ...state.filter, search: searchInput.value };
+    void render();
+  }, 150);
+});
 
 for (const button of viewButtons) {
   button.addEventListener('click', () => {

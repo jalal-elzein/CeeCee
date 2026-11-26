@@ -71,6 +71,86 @@ button {
   font-size: 0.9rem;
 }
 
+.job-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.55rem 0.7rem;
+  font-size: 1rem;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+
+.filters-panel summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.filter-count {
+  opacity: 0.7;
+}
+
+.filters-panel[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.filter-grid fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.5rem 0.7rem 0.65rem;
+  font-size: 0.88rem;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 8px;
+}
+
+.filter-grid legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+
+.filter-grid .check {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  cursor: pointer;
+}
+
+.filter-grid .select-field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.filter-grid .mentions {
+  grid-column: span 2;
+}
+
+@media (max-width: 480px) {
+  .filter-grid .mentions {
+    grid-column: auto;
+  }
+}
+
+.result-count {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
 .collections-panel summary {
   cursor: pointer;
   font-size: 0.9rem;

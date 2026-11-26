@@ -121,24 +121,45 @@ describe('listJobs', () => {
     await db.scores.bulkAdd([score('low', 0.4, 0.4), score('high', 0.9, 0.5), score('nice', 0.4, 0.95)]);
   });
 
+  const ids = async (query?: Parameters<typeof listJobs>[0]) => (await listJobs(query)).rows.map((row) => row.job.id);
+
   it('shows saved jobs by default', async () => {
     await setSaved('high', true);
-    expect((await listJobs()).map((row) => row.job.id)).toEqual(['high']);
+    expect(await ids()).toEqual(['high']);
   });
 
   it('shows applied jobs, and everything extracted', async () => {
     await markApplied('low');
-    expect((await listJobs({ view: 'applied' })).map((row) => row.job.id)).toEqual(['low']);
-    expect(await listJobs({ view: 'all' })).toHaveLength(4);
+    expect(await ids({ view: 'applied' })).toEqual(['low']);
+    expect(await ids({ view: 'all' })).toHaveLength(4);
   });
 
   it('sorts by the required score, unscored last', async () => {
-    expect((await listJobs({ view: 'all' })).map((row) => row.job.id)).toEqual(['high', 'nice', 'low', 'unscored']);
+    expect(await ids({ view: 'all' })).toEqual(['high', 'nice', 'low', 'unscored']);
   });
 
-  it('sorts by the overall score, or by newest', async () => {
-    expect((await listJobs({ view: 'all', sort: 'overall-match' })).map((row) => row.job.id)).toEqual(['nice', 'high', 'low', 'unscored']);
-    expect((await listJobs({ view: 'all', sort: 'newest' })).map((row) => row.job.id)).toEqual(['nice', 'low', 'unscored', 'high']);
+  it('sorts by the overall score, by newest, or by oldest', async () => {
+    expect(await ids({ view: 'all', sort: 'overall-match' })).toEqual(['nice', 'high', 'low', 'unscored']);
+    expect(await ids({ view: 'all', sort: 'newest' })).toEqual(['nice', 'low', 'unscored', 'high']);
+    expect(await ids({ view: 'all', sort: 'oldest' })).toEqual(['high', 'unscored', 'low', 'nice']);
+  });
+
+  it('sorts by salary, unstated last', async () => {
+    await db.jobs.update('low', { salaryText: '£90k', salaryRange: { max: 90000 } });
+    await db.jobs.update('high', { salaryText: 'from £50k', salaryRange: { min: 50000 } });
+    expect((await ids({ view: 'all', sort: 'salary' })).slice(0, 2)).toEqual(['low', 'high']);
+  });
+
+  it('sorts by company, unidentified last', async () => {
+    await db.jobs.update('low', { company: 'beta' });
+    await db.jobs.update('high', { company: 'Alpha' });
+    expect((await ids({ view: 'all', sort: 'company' })).slice(0, 2)).toEqual(['high', 'low']);
+  });
+
+  it('sorts by the latest stage change, or first seen without one', async () => {
+    await setStage('high', 'applied', 10);
+    await setStage('high', 'onsite', 20);
+    expect(await ids({ view: 'all', sort: 'recent-activity' })).toEqual(['high', 'nice', 'low', 'unscored']);
   });
 
   it('filters by collection within a view', async () => {
@@ -146,14 +167,27 @@ describe('listJobs', () => {
     await addToCollection('low', mlops.id);
     await addToCollection('high', mlops.id);
     await setSaved('high', true);
-    expect((await listJobs({ view: 'all', collectionId: mlops.id })).map((row) => row.job.id)).toEqual(['high', 'low']);
-    expect((await listJobs({ view: 'saved', collectionId: mlops.id })).map((row) => row.job.id)).toEqual(['high']);
+    expect(await ids({ view: 'all', collectionId: mlops.id })).toEqual(['high', 'low']);
+    expect(await ids({ view: 'saved', collectionId: mlops.id })).toEqual(['high']);
+  });
+
+  it('applies a filter on top of the view, reporting how many the view held', async () => {
+    const result = await listJobs({ view: 'all', filter: { minRequiredScore: 0.5 } });
+    expect(result.rows.map((row) => row.job.id)).toEqual(['high']);
+    expect(result.totalInView).toBe(4);
+  });
+
+  it('filters by stage using the current application', async () => {
+    await setStage('high', 'onsite');
+    await markApplied('low');
+    expect(await ids({ view: 'all', filter: { stages: ['onsite'] } })).toEqual(['high']);
+    expect(await ids({ view: 'all', filter: { stages: ['not-applied'] } })).toEqual(['nice', 'unscored']);
   });
 
   it('carries the score, application and saved state on each row', async () => {
     await setSaved('high', true);
     await markApplied('high');
-    const [row] = await listJobs();
+    const [row] = (await listJobs()).rows;
     expect(row).toMatchObject({ saved: true, score: { requiredScore: 0.9 }, application: { currentStage: 'applied' } });
   });
 });
