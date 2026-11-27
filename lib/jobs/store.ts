@@ -35,8 +35,12 @@ export interface SavedJob {
  * nothing that references it (applications, collections) is disturbed.
  * Everything extracted is overwritten: the deterministic pass is cheap, and
  * re-running it picks up terms the taxonomy has learned since.
+ *
+ * `fresh` also drops the stored full read, so the posting is read again
+ * from scratch instead of from the cache. The job keeps its ID, so what's
+ * tracked about it (saved, collections, stage history) is untouched.
  */
-export async function saveExtractedJob(draft: JobRecordDraft): Promise<SavedJob> {
+export async function saveExtractedJob(draft: JobRecordDraft, { fresh = false }: { fresh?: boolean } = {}): Promise<SavedJob> {
   const canonicalUrl = canonicalizeUrl(draft.sourceUrl);
   const [urlHash, contentHash] = await Promise.all([sha256Hex(canonicalUrl), hashDescription(draft.rawDescription)]);
 
@@ -62,7 +66,7 @@ export async function saveExtractedJob(draft: JobRecordDraft): Promise<SavedJob>
           pageFields: draft.pageFields && { ...draft.pageFields, postedDate },
           // The LLM layer is the extraction cache: kept while the text is
           // unchanged, dropped when it changed, since it describes old text.
-          llm: existing.llm?.contentHash === contentHash ? existing.llm : undefined,
+          llm: !fresh && existing.llm?.contentHash === contentHash ? existing.llm : undefined,
           contentHash,
         }
       : { ...draft, contentHash };
@@ -79,4 +83,15 @@ export async function saveExtractedJob(draft: JobRecordDraft): Promise<SavedJob>
     const outcome: SaveOutcome = !existing ? 'new' : existing.contentHash === contentHash ? 'unchanged' : 'updated';
     return { record, outcome };
   });
+}
+
+/**
+ * The saved job for a page address, if any: the popup shows it on opening
+ * instead of waiting for the user to extract again. Matched by canonical
+ * URL only, the same rule as saving, without reading the page.
+ */
+export async function findJobByUrl(url: string): Promise<JobRecord | undefined> {
+  const urlHash = await sha256Hex(canonicalizeUrl(url));
+  const source = await db.jobSources.where('urlHash').equals(urlHash).first();
+  return source ? db.jobs.get(source.jobId) : undefined;
 }

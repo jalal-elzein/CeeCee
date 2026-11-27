@@ -1,4 +1,4 @@
-import type { ExtractResponse } from '@/entrypoints/background';
+import type { ExtractResponse, LookupResponse } from '@/entrypoints/background';
 import type { JobRecordDraft } from '@/lib/extraction/pipeline';
 import { renderJobCard } from '@/lib/ui/job-card';
 import { applyStoredTheme, themeToggle } from '@/lib/ui/theme';
@@ -10,7 +10,8 @@ import './style.css';
 applyStoredTheme();
 
 // Three views: the extract button until a job is read, then its card, and
-// the ask form in place of the card. Extraction is always user-triggered:
+// the ask form in place of the card. A page already saved shows its card on
+// opening, without extracting again. Extraction is always user-triggered:
 // these buttons are the only way in (design doc, "Decision — extraction is
 // always manually triggered").
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
@@ -23,7 +24,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       </nav>
     </header>
 
-    <section id="start-view" class="start-view">
+    <section id="start-view" class="start-view" hidden>
       <p class="start-text">Open a job posting, then let CeeCee read it.</p>
       <button id="extract" type="button" class="btn btn-primary extract-button">Extract this job</button>
       <button id="ask" type="button" class="btn btn-ghost btn-sm">Or ask about this job…</button>
@@ -76,8 +77,21 @@ let current: JobRecordDraft | null = null;
 
 const busyButtons = [extractButton, askButton, askResultButton, reExtractButton];
 
-/** Reads the page and shows the card. Returns the posting, or null with the reason in the status line. */
-async function extract(): Promise<JobRecordDraft | null> {
+/** Puts a job's card in the popup and shows it. */
+async function showCard(record: JobRecordDraft, context: Parameters<typeof renderJobCard>[1] & { saved: boolean }): Promise<void> {
+  // Tracking needs a saved job; an unsaved one's card already says why.
+  const tracking = context.saved ? await renderTrackingBar(record.id) : null;
+  resultEl.replaceChildren(renderJobCard(record, { ...context, tracking }));
+  current = record;
+  show('result');
+}
+
+/**
+ * Reads the page and shows the card. Returns the posting, or null with the
+ * reason in the status line. `fresh` re-extracts from scratch, asking the
+ * model again rather than reusing what it read last time.
+ */
+async function extract(fresh = false): Promise<JobRecordDraft | null> {
   for (const button of busyButtons) button.disabled = true;
   const label = extractButton.textContent;
   extractButton.textContent = 'Reading this page…';
@@ -88,21 +102,21 @@ async function extract(): Promise<JobRecordDraft | null> {
   askPanel.close();
 
   try {
-    const response: ExtractResponse = await browser.runtime.sendMessage({ type: 'ceecee:extract' });
+    const response: ExtractResponse = await browser.runtime.sendMessage({ type: 'ceecee:extract', fresh });
     if (!response?.ok) {
       statusEl.textContent = response?.error ?? 'Extraction failed.';
       show('start');
       return null;
     }
     statusEl.textContent = '';
-    // Tracking needs a saved job; an unsaved one's card already says why.
-    const tracking = response.outcome !== 'unsaved' ? await renderTrackingBar(response.record.id) : null;
-    resultEl.replaceChildren(
-      renderJobCard(response.record, { outcome: response.outcome, score: response.score, llm: response.llm, learned: response.learned, tracking }),
-    );
-    current = response.record;
-    show('result');
-    return current;
+    await showCard(response.record, {
+      outcome: response.outcome,
+      score: response.score,
+      llm: response.llm,
+      learned: response.learned,
+      saved: response.outcome !== 'unsaved',
+    });
+    return response.record;
   } catch (error) {
     statusEl.textContent = `Extraction failed: ${error instanceof Error ? error.message : String(error)}`;
     show('start');
@@ -125,7 +139,7 @@ extractButton.addEventListener('click', async () => {
   if (record && (await askPanel.hasDraftFor(record.id))) await openAsk(record);
 });
 
-reExtractButton.addEventListener('click', () => void extract());
+reExtractButton.addEventListener('click', () => void extract(true));
 
 // Asking needs the posting, so it reads the page first if that hasn't happened yet.
 askButton.addEventListener('click', async () => {
@@ -148,3 +162,24 @@ document.querySelector<HTMLAnchorElement>('#open-jobs')!.addEventListener('click
   void browser.tabs.create({ url: browser.runtime.getURL('/jobs.html') });
   window.close();
 });
+
+/**
+ * On opening: if this page's job is already saved, show its card straight
+ * away from what's stored, picking up an unfinished answer if there is one.
+ * Otherwise, the extract button.
+ */
+async function showSavedJob(): Promise<void> {
+  try {
+    const response: LookupResponse = await browser.runtime.sendMessage({ type: 'ceecee:lookup' });
+    if (response?.found) {
+      await showCard(response.record, { outcome: 'unchanged', score: response.score, fromStore: true, saved: true });
+      if (await askPanel.hasDraftFor(response.record.id)) await openAsk(response.record);
+      return;
+    }
+  } catch (error) {
+    console.error('[ceecee] looking up this page failed', error);
+  }
+  show('start');
+}
+
+void showSavedJob();

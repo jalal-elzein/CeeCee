@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '@/lib/db';
 import { buildJobRecord, type JobRecordDraft } from '@/lib/extraction/pipeline';
 import { fixturePage } from '@/tests/fixtures/load';
-import { saveExtractedJob } from './store';
+import { findJobByUrl, saveExtractedJob } from './store';
 
 const DAY = 86_400_000;
 const T0 = Date.parse('2026-09-24T14:21:00Z');
@@ -109,5 +109,18 @@ describe('saveExtractedJob', () => {
     const again = await saveExtractedJob(extract('linkedin-view-4469731943'));
     expect(again.outcome).toBe('new');
     expect(await db.jobSources.toArray()).toEqual([expect.objectContaining({ jobId: again.record.id })]);
+  });
+});
+
+describe('findJobByUrl', () => {
+  it('finds a saved job from its page address, ignoring tracking parameters and fragments', async () => {
+    const { record } = await saveExtractedJob(extract('linkedin-view-4469731943'));
+    expect((await findJobByUrl('https://www.linkedin.com/jobs/view/4469731943/?trackingId=abc&refId=xyz#top'))?.id).toBe(record.id);
+  });
+
+  it('finds nothing for a page that was never extracted', async () => {
+    await saveExtractedJob(extract('linkedin-view-4469731943'));
+    expect(await findJobByUrl('https://www.linkedin.com/jobs/view/1111111111/')).toBeUndefined();
+    expect(await findJobByUrl('not a url')).toBeUndefined();
   });
 });

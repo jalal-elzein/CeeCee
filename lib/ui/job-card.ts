@@ -17,9 +17,12 @@ import { renderMatchGroups, renderScoreSummary } from './score-panel';
  * as though complete").
  */
 
+const day = (timestamp: number) => new Date(timestamp).toISOString().slice(0, 10);
+
 /** What the card says about this posting's history; nothing for a first sighting. */
-function historyNote(record: JobRecordDraft, outcome: ExtractOutcome): string | null {
-  const firstSeen = new Date(record.firstSeenAt).toISOString().slice(0, 10);
+function historyNote(record: JobRecordDraft, outcome: ExtractOutcome, fromStore: boolean): string | null {
+  if (fromStore) return `Read on ${day(record.extractionTimestamp)}. Re-extract to read the page again.`;
+  const firstSeen = day(record.firstSeenAt);
   if (outcome === 'unchanged') return `Seen before, on ${firstSeen}`;
   if (outcome === 'updated') return `First seen ${firstSeen}, edited since`;
   return null;
@@ -90,14 +93,19 @@ export interface JobCardContext {
   learned?: PromotionSummary | null;
   /** Save and mark-applied controls, placed under the title. */
   tracking?: HTMLElement | null;
+  /** Shown from storage when the popup opened, rather than just extracted. */
+  fromStore?: boolean;
 }
 
-export function renderJobCard(record: JobRecordDraft, { outcome = 'new', score = null, llm = null, learned = null, tracking = null }: JobCardContext = {}): HTMLElement {
+export function renderJobCard(
+  record: JobRecordDraft,
+  { outcome = 'new', score = null, llm = null, learned = null, tracking = null, fromStore = false }: JobCardContext = {},
+): HTMLElement {
   const card = element('article', 'job-card');
 
   const head = element('header', 'job-head');
   head.append(element('h2', 'job-title', record.title ?? 'Untitled posting'), element('p', 'job-company', record.company ?? 'Company not identified'));
-  const history = historyNote(record, outcome);
+  const history = historyNote(record, outcome, fromStore);
   if (history) head.append(element('p', 'secondary-text', history));
   card.append(head);
   if (tracking) card.append(tracking);

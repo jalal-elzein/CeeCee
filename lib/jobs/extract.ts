@@ -94,14 +94,23 @@ function statusOf(error: unknown): LlmStatus {
  * the posting is unchanged since its last read), merge, store. Returns once,
  * with everything (design doc, "Merging the two passes" — Flow).
  */
-export async function extractPosting(page: ReadablePage, provider: LlmProvider = getActiveProvider()): Promise<ExtractResult> {
+export interface ExtractOptions {
+  /** Re-extract from scratch: ignore the stored full read and ask the model again. */
+  fresh?: boolean;
+}
+
+export async function extractPosting(
+  page: ReadablePage,
+  provider: LlmProvider = getActiveProvider(),
+  { fresh = false }: ExtractOptions = {},
+): Promise<ExtractResult> {
   const active = await db.taxonomyEntries.where('status').equals('active').toArray();
   const draft = buildJobRecord({ page, entries: active });
 
   let saved: JobRecord | null = null;
   let outcome: ExtractOutcome = 'unsaved';
   try {
-    ({ record: saved, outcome } = await saveExtractedJob(draft));
+    ({ record: saved, outcome } = await saveExtractedJob(draft, { fresh }));
   } catch (error) {
     // Storage failing shouldn't cost the user the extraction they're looking at.
     console.error('[ceecee] saving the extraction failed', error);

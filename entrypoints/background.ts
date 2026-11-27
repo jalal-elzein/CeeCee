@@ -6,9 +6,9 @@ import { refreshAllJobs } from '@/lib/jobs/layers';
 import { getActiveProvider, LlmError, type LengthLimit } from '@/lib/providers';
 import { applicantContextOf, postingContextOf } from '@/lib/providers/answer-writing';
 import { getUserProfile } from '@/lib/profile';
-import type { ExtractOutcome } from '@/lib/jobs/store';
+import { findJobByUrl, type ExtractOutcome } from '@/lib/jobs/store';
 import { scoreJob } from '@/lib/scoring/score';
-import { loadScoringContext, scoreAndStoreJob } from '@/lib/scoring/store';
+import { getScore, loadScoringContext, scoreAndStoreJob } from '@/lib/scoring/store';
 import { ensureCuratedSeed } from '@/lib/taxonomy/curated-seeding';
 import type { PromotionSummary } from '@/lib/taxonomy/promotion';
 
@@ -54,6 +54,9 @@ async function handleAnswerRequest({ record, request, limit }: AnswerRequest): P
   }
 }
 
+/** What the popup shows on opening: the saved job for the current tab, if there is one. */
+export type LookupResponse = { found: true; record: JobRecordDraft; score: Score | null } | { found: false };
+
 export type ExtractResponse =
   | { ok: true; record: JobRecordDraft; outcome: ExtractOutcome; score: Score | null; llm: LlmStatus; learned: PromotionSummary | null }
   | { ok: false; error: string };
@@ -71,7 +74,7 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === 'ceecee:extract') {
-      handleExtractRequest()
+      handleExtractRequest(message.fresh === true)
         .then(sendResponse)
         .catch((error: unknown) => {
           sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
@@ -81,6 +84,16 @@ export default defineBackground(() => {
 
     if (message?.type === 'ceecee:answer') {
       void handleAnswerRequest(message as AnswerRequest).then(sendResponse);
+      return true;
+    }
+
+    if (message?.type === 'ceecee:lookup') {
+      handleLookupRequest()
+        .then(sendResponse)
+        .catch((error: unknown) => {
+          console.error('[ceecee] looking up the current tab failed', error);
+          sendResponse({ found: false });
+        });
       return true;
     }
 
@@ -105,7 +118,21 @@ export default defineBackground(() => {
     }
   }
 
-  async function handleExtractRequest(): Promise<ExtractResponse> {
+  /**
+   * Finds the current tab's saved job without reading the page. The popup
+   * was just opened, so activeTab grants the tab's URL.
+   */
+  async function handleLookupRequest(): Promise<LookupResponse> {
+    const [activeTab] = await browser.tabs.query({ active: true, currentWindow: true });
+    if (!activeTab?.url) return { found: false };
+    const record = await findJobByUrl(activeTab.url);
+    if (!record) return { found: false };
+    // Scores are rebuilt whenever the profile or vocabulary changes, so a stored one is current.
+    return { found: true, record, score: (await getScore(record.id)) ?? (await scoreSafely(record, true)) };
+  }
+
+  /** `fresh` re-extracts from scratch, ignoring the stored full read. */
+  async function handleExtractRequest(fresh: boolean): Promise<ExtractResponse> {
     const [activeTab] = await browser.tabs.query({ active: true, currentWindow: true });
     if (!activeTab?.id) return { ok: false, error: 'No active tab to extract from.' };
 
@@ -122,7 +149,7 @@ export default defineBackground(() => {
 
     // A no-op once applied; covers an install-time apply that failed or never ran.
     await ensureCuratedSeedSafely();
-    const { record, outcome, llm, learned } = await extractPosting(page);
+    const { record, outcome, llm, learned } = await extractPosting(page, undefined, { fresh });
     return { ok: true, record, outcome, llm, learned, score: await scoreSafely(record, outcome !== 'unsaved') };
   }
 

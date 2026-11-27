@@ -42,6 +42,25 @@ beforeEach(async () => {
 });
 
 describe('extractPosting', () => {
+  it('re-extracts from scratch when asked, keeping the job and what is tracked about it', async () => {
+    const { provider, extractJobPosting } = fakeProvider(async () => reply());
+    const first = await extractPosting(fixturePage(CALYPTUS), provider);
+    await db.collectionItems.add({ jobId: first.record.id, collectionId: 'saved', addedAt: 1 });
+
+    const cached = await extractPosting(fixturePage(CALYPTUS), provider);
+    expect(cached.llm).toEqual({ state: 'cached' });
+    expect(extractJobPosting).toHaveBeenCalledTimes(1);
+
+    extractJobPosting.mockImplementation(async () => reply({ fields: { ...reply().fields, employmentType: 'Part-time' } }));
+    const fresh = await extractPosting(fixturePage(CALYPTUS), provider, { fresh: true });
+    expect(fresh.llm).toEqual({ state: 'done' });
+    expect(extractJobPosting).toHaveBeenCalledTimes(2);
+    expect(fresh.record.id).toBe(first.record.id);
+    expect((await db.jobs.get(first.record.id))?.employmentType).toBe('Part-time');
+    expect(await db.jobs.count()).toBe(1);
+    expect(await db.collectionItems.where('jobId').equals(first.record.id).count()).toBe(1);
+  });
+
   it('saves the rule-based result when no API key is set', async () => {
     const { provider } = fakeProvider(async () => {
       throw new LlmError('no-key', 'No Groq API key is set.');
