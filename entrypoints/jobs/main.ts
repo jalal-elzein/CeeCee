@@ -14,6 +14,7 @@ import {
   smartFilterOf,
   updateSmartFilter,
 } from '@/lib/tracking/collections';
+import { COLUMN_LABELS, moveLosesHistory, moveToColumn } from '@/lib/tracking/board';
 import { describeFilter } from '@/lib/tracking/describe-filter';
 import { storage } from '#imports';
 import { isScoredCategory } from '@/lib/scoring/taxonomy';
@@ -28,6 +29,7 @@ import {
   type JobListSort,
   type JobListView,
 } from '@/lib/tracking/list';
+import { renderBoard } from './board-view';
 import { createFiltersPanel } from './filters-panel';
 import { element } from '@/lib/ui/dom';
 import { renderJobDetails } from '@/lib/ui/job-details';
@@ -57,6 +59,10 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       </div>
       <label>Collection <select id="collection-filter"></select></label>
       <label>Sort <select id="sort"></select></label>
+      <div class="view-tabs layout-tabs" role="group" aria-label="Layout">
+        <button type="button" data-layout="list">List</button>
+        <button type="button" data-layout="board">Board</button>
+      </div>
     </div>
 
     <div id="smart-banner" class="smart-banner" hidden></div>
@@ -85,10 +91,14 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <button type="button" id="save-smart" class="link-button" hidden>Save as a smart collection…</button>
     </div>
     <ul id="job-list" class="job-list"></ul>
+    <div id="job-board" class="board-wrap" hidden></div>
   </main>
 `;
 
+const pageEl = document.querySelector<HTMLElement>('main.jobs')!;
 const viewButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-view]')];
+const layoutButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-layout]')];
+const boardEl = document.querySelector<HTMLDivElement>('#job-board')!;
 const collectionFilter = document.querySelector<HTMLSelectElement>('#collection-filter')!;
 const sortSelect = document.querySelector<HTMLSelectElement>('#sort')!;
 const collectionList = document.querySelector<HTMLUListElement>('#collection-list')!;
@@ -105,8 +115,11 @@ const saveSmartButton = document.querySelector<HTMLButtonElement>('#save-smart')
 
 for (const [value, label] of Object.entries(SORT_LABELS)) sortSelect.append(Object.assign(element('option', undefined, label), { value }));
 
+type Layout = 'list' | 'board';
+
 interface PageState {
   view: JobListView;
+  layout: Layout;
   collectionId: string | null;
   sort: JobListSort;
   filter: JobFilter;
@@ -114,10 +127,12 @@ interface PageState {
 
 /** What the page shows, remembered between visits: a per-browser convenience, not job data. */
 const pageState = storage.defineItem<PageState>('local:jobsPageState', {
-  fallback: { view: 'saved', collectionId: null, sort: 'best-match', filter: {} },
+  fallback: { view: 'saved', layout: 'list', collectionId: null, sort: 'best-match', filter: {} },
 });
 const state: PageState = await pageState.getValue();
 if (!(state.sort in SORT_LABELS)) state.sort = 'best-match';
+// Remembered from before the board existed, or damaged.
+if (state.layout !== 'board') state.layout = 'list';
 searchInput.value = state.filter.search ?? '';
 sortSelect.value = state.sort;
 
@@ -201,6 +216,8 @@ function scoreLine(score: Score | null): HTMLElement {
   return line;
 }
 
+const CLEAR_QUESTION = 'Mark as not applied? This deletes its stage history.';
+
 function stageSelect(row: JobListRow): HTMLSelectElement {
   const select = element('select', 'stage-select');
   select.setAttribute('aria-label', `Application stage for ${row.job.title ?? 'this job'}`);
@@ -220,8 +237,8 @@ function stageSelect(row: JobListRow): HTMLSelectElement {
       return;
     }
     // Clearing removes the stage history too, so confirm once it's more than "applied".
-    if (row.application && row.application.currentStage !== 'applied' && !confirm('Mark as not applied? This deletes its stage history.')) {
-      select.value = row.application.currentStage;
+    if (moveLosesHistory(row, 'not-applied') && !confirm(CLEAR_QUESTION)) {
+      select.value = row.application!.currentStage;
       return;
     }
     void change(() => clearApplication(row.job.id));
@@ -454,6 +471,7 @@ async function render(): Promise<void> {
     button.disabled = smartChosen;
     button.title = smartChosen ? 'A smart collection chooses its own jobs. Pick “All” under Collection to use these.' : '';
   }
+  for (const button of layoutButtons) button.setAttribute('aria-pressed', String(button.dataset.layout === state.layout));
   void pageState.setValue(state);
 
   const [{ rows, totalInView, unreadableSmartCollection }, allEntries] = await Promise.all([listJobs(state), db.taxonomyEntries.toArray()]);
@@ -474,7 +492,27 @@ async function render(): Promise<void> {
   resultCount.textContent =
     totalInView === 0 ? '' : narrowed ? `Showing ${rows.length} of ${totalInView} ${totalInView === 1 ? 'job' : 'jobs'}` : `${totalInView} ${totalInView === 1 ? 'job' : 'jobs'}`;
 
-  jobList.replaceChildren(...rows.map((row) => jobRow(row, collections, entries)));
+  const showBoard = state.layout === 'board' && rows.length > 0;
+  pageEl.classList.toggle('wide', state.layout === 'board');
+  jobList.hidden = showBoard;
+  boardEl.hidden = !showBoard;
+  boardEl.replaceChildren();
+  jobList.replaceChildren();
+  if (showBoard) {
+    boardEl.append(
+      renderBoard(rows, {
+        // Every job on the Applied tab has a stage; a smart collection may hold either.
+        hideNotApplied: state.view === 'applied' && !smartChosen,
+        cardParts: (row) => [scoreLine(row.score), stageSelect(row)],
+        onMove: (row, to) => {
+          if (moveLosesHistory(row, to) && !confirm(CLEAR_QUESTION)) return;
+          void change(() => moveToColumn(row.job.id, to), `Moved “${row.job.title ?? 'the job'}” to ${COLUMN_LABELS[to]}.`);
+        },
+      }),
+    );
+  } else {
+    jobList.append(...rows.map((row) => jobRow(row, collections, entries)));
+  }
   if (rows.length === 0) {
     const message = unreadableSmartCollection
       ? 'Nothing to show until this smart collection’s filters are set again.'
@@ -502,6 +540,12 @@ searchInput.addEventListener('input', () => {
 for (const button of viewButtons) {
   button.addEventListener('click', () => {
     state.view = button.dataset.view as JobListView;
+    void render();
+  });
+}
+for (const button of layoutButtons) {
+  button.addEventListener('click', () => {
+    state.layout = button.dataset.layout as Layout;
     void render();
   });
 }

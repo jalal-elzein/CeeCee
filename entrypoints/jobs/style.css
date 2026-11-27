@@ -174,10 +174,6 @@ button {
   background: color-mix(in srgb, light-dark(#1a5fb4, #99c1f1) 12%, transparent);
 }
 
-.smart-banner[hidden] {
-  display: none;
-}
-
 .smart-banner p {
   margin: 0;
   flex: 1 1 18rem;
@@ -573,4 +569,121 @@ button {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Board */
+
+/* Elements here set their own display, which would otherwise override `hidden`. */
+[hidden] {
+  display: none !important;
+}
+
+.jobs.wide {
+  max-width: 1500px;
+}
+
+.layout-tabs {
+  margin-left: auto;
+}
+
+.board-wrap {
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+}
+
+.board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(220px, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  min-width: min-content;
+}
+
+.board-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 8rem;
+  padding: 0.6rem;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 2px solid transparent;
+  transition: border-color 0.1s;
+}
+
+.board-column.drop-target {
+  border-color: color-mix(in srgb, light-dark(#1a5fb4, #99c1f1) 70%, transparent);
+  background: color-mix(in srgb, light-dark(#1a5fb4, #99c1f1) 10%, transparent);
+}
+
+.board-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.board-count {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+}
+
+.board-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.board-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 8px;
+  background: Canvas;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  cursor: grab;
+}
+
+.board-card.dragging {
+  opacity: 0.45;
+}
+
+.board-card .job-title {
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.board-card .job-score {
+  font-size: 0.85rem;
+}
+
+.board-card .score-value {
+  font-size: 1rem;
+}
+
+.board-card .verdict {
+  margin-left: 0;
+}
+
+.board-empty {
+  padding: 0.75rem 0;
+  font-size: 0.82rem;
+  text-align: center;
+  opacity: 0.55;
+}
+
+.column-offer .board-heading {
+  color: light-dark(#1e7d32, #81c995);
+}
+
+.column-rejected .board-card {
+  opacity: 0.8;
 }
