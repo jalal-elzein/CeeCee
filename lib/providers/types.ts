@@ -2,9 +2,11 @@
 // generation. See design doc, "Decision — pluggable LLM provider layer."
 // Groq is the only implementation for MVP; Ollama/Claude/OpenAI are meant to
 // satisfy this same interface later without touching call sites.
+import type { AnswerInput, AnswerOutput } from './answer-writing';
 import type { PostingExtractionInput, PostingExtractionOutput } from './posting-extraction';
 import type { PromotionDecision, PromotionInput } from './term-promotion';
 
+export type { AnswerInput, AnswerOutput, ApplicantContext, LengthLimit, LengthUnit, PostingContext } from './answer-writing';
 export type { PostingExtractionInput, PostingExtractionOutput } from './posting-extraction';
 export type { PromotionCandidate, PromotionDecision, PromotionInput } from './term-promotion';
 
@@ -44,6 +46,10 @@ export interface LlmProvider {
    */
   promoteTerms(input: PromotionInput, options?: LlmCallOptions): Promise<PromotionDecision[]>;
 
-  /** Phase 2. */
-  generateCoverLetter(jobId: string): Promise<string>;
+  /**
+   * Writes what the user asked for — a cover letter, an answer to an
+   * application question — from the posting and the profile's keywords,
+   * within an optional length limit (design doc, "Writing help is a request box"). Throws `LlmError`.
+   */
+  writeAnswer(input: AnswerInput, options?: LlmCallOptions): Promise<AnswerOutput>;
 }

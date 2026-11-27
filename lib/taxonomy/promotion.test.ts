@@ -35,7 +35,7 @@ const decision = (term: string, overrides: Partial<PromotionDecision> = {}): Pro
 
 function provider(decisions: PromotionDecision[]) {
   const promoteTerms = vi.fn(async () => decisions);
-  const fake: LlmProvider = { name: 'fake', extractJobPosting: vi.fn(), promoteTerms, generateCoverLetter: vi.fn() };
+  const fake: LlmProvider = { name: 'fake', extractJobPosting: vi.fn(), promoteTerms, writeAnswer: vi.fn() };
   return { fake, promoteTerms };
 }
 

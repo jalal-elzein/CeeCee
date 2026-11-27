@@ -10,6 +10,10 @@ export function getActiveProvider(): LlmProvider {
 
 export { LlmError } from './types';
 export type {
+  AnswerInput,
+  AnswerOutput,
+  LengthLimit,
+  LengthUnit,
   LlmCallOptions,
   LlmErrorKind,
   LlmProvider,

@@ -27,7 +27,7 @@ function fakeProvider(extract: (input: PostingExtractionInput) => Promise<Postin
     name: 'fake',
     extractJobPosting,
     promoteTerms: vi.fn(async () => []),
-    generateCoverLetter: vi.fn(),
+    writeAnswer: vi.fn(),
   };
   return { provider, extractJobPosting };
 }

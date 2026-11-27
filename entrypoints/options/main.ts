@@ -23,7 +23,8 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         Stored locally in your browser only — never sent anywhere but Groq.
         Get a key at
         <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>.
-        Only the job posting is sent, never your profile.
+        Extracting a job sends only the posting. “Ask about this job” also sends the keywords
+        from your profile (skills, credentials, target roles and so on), never anything else.
       </p>
       <label for="groq-model">Model</label>
       <input id="groq-model" type="text" autocomplete="off" spellcheck="false" placeholder="${DEFAULT_GROQ_MODEL}" />

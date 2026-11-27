@@ -3,6 +3,9 @@ import type { JobRecordDraft } from '@/lib/extraction/pipeline';
 import type { ReadablePage } from '@/lib/extraction/readable-page';
 import { extractPosting, type LlmStatus } from '@/lib/jobs/extract';
 import { refreshAllJobs } from '@/lib/jobs/layers';
+import { getActiveProvider, LlmError, type LengthLimit } from '@/lib/providers';
+import { applicantContextOf, postingContextOf } from '@/lib/providers/answer-writing';
+import { getUserProfile } from '@/lib/profile';
 import type { ExtractOutcome } from '@/lib/jobs/store';
 import { scoreJob } from '@/lib/scoring/score';
 import { loadScoringContext, scoreAndStoreJob } from '@/lib/scoring/store';
@@ -24,6 +27,32 @@ async function ensureCuratedSeedSafely(): Promise<void> {
 
 /** How long to wait for the injected script to report back before giving up. */
 const PAGE_READ_TIMEOUT_MS = 15_000;
+
+/** Writing a long cover letter, and shortening it once, can take a while on a busy model. */
+const WRITING_TIMEOUT_MS = 60_000;
+
+export interface AnswerRequest {
+  type: 'ceecee:answer';
+  record: JobRecordDraft;
+  request: string;
+  limit: LengthLimit | null;
+}
+
+export type AnswerResponse = { ok: true; answer: string; length: number; overLimit: boolean } | { ok: false; error: string };
+
+async function handleAnswerRequest({ record, request, limit }: AnswerRequest): Promise<AnswerResponse> {
+  if (!request.trim()) return { ok: false, error: 'Say what CeeCee should write first.' };
+  try {
+    const { answer, length, overLimit } = await getActiveProvider().writeAnswer(
+      { request, posting: postingContextOf(record), applicant: applicantContextOf(await getUserProfile()), limit },
+      { signal: AbortSignal.timeout(WRITING_TIMEOUT_MS) },
+    );
+    return { ok: true, answer, length, overLimit };
+  } catch (error) {
+    if (error instanceof LlmError && error.kind === 'no-key') return { ok: false, error: 'Add a Groq API key in Settings to have CeeCee write answers.' };
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
 
 export type ExtractResponse =
   | { ok: true; record: JobRecordDraft; outcome: ExtractOutcome; score: Score | null; llm: LlmStatus; learned: PromotionSummary | null }
@@ -48,6 +77,11 @@ export default defineBackground(() => {
           sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
         });
       return true; // keep the message channel open for the async response
+    }
+
+    if (message?.type === 'ceecee:answer') {
+      void handleAnswerRequest(message as AnswerRequest).then(sendResponse);
+      return true;
     }
 
     if (message?.type === 'ceecee:page-read') {

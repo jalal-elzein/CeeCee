@@ -1,4 +1,14 @@
 import { groqApiKey, groqModel } from '@/lib/settings';
+import {
+  ANSWER_SYSTEM_PROMPT,
+  buildAnswerUserMessage,
+  buildShortenUserMessage,
+  cleanAnswer,
+  measure,
+  SHORTEN_SYSTEM_PROMPT,
+  type AnswerInput,
+  type AnswerOutput,
+} from './answer-writing';
 import { resolveGroqModel } from './models';
 import { buildPostingUserMessage, parsePostingReply, POSTING_SYSTEM_PROMPT } from './posting-extraction';
 import { buildPromotionUserMessage, parsePromotionReply, PROMOTION_SYSTEM_PROMPT } from './term-promotion';
@@ -25,6 +35,11 @@ const GROQ_MODELS_URL = 'https://api.groq.com/openai/v1/models';
 // reasoning models, which spend completion tokens before answering.
 const MAX_COMPLETION_TOKENS = 2048;
 
+/** Writing: a long cover letter is ~600 tokens, plus the same reasoning slack. */
+const WRITING_MAX_COMPLETION_TOKENS = 2560;
+/** Some variety in wording, so "write another version" gives one. */
+const WRITING_TEMPERATURE = 0.7;
+
 /** Longest wait honoured from a 429's Retry-After before giving up instead. */
 const MAX_RATE_LIMIT_WAIT_MS = 5_000;
 
@@ -33,6 +48,16 @@ interface GroqDependencies {
   getApiKey?: () => Promise<string>;
   getModel?: () => Promise<string>;
 }
+
+type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+
+interface Sampling {
+  temperature: number;
+  maxTokens: number;
+}
+
+const JSON_SAMPLING: Sampling = { temperature: 0, maxTokens: MAX_COMPLETION_TOKENS };
+const WRITING_SAMPLING: Sampling = { temperature: WRITING_TEMPERATURE, maxTokens: WRITING_MAX_COMPLETION_TOKENS };
 
 type ChatResult = { ok: true; content: string } | { ok: false; status: number; message: string; retryAfterMs: number | null };
 
@@ -102,42 +127,76 @@ export class GroqProvider implements LlmProvider {
   }
 
   /**
-   * One JSON request, with at most one retry of each recoverable kind: a
-   * malformed reply is asked for again, and a rate limit is waited out once
-   * if Groq says it will clear soon.
+   * Writes what the user asked for from the posting. A limit is checked,
+   * not trusted: an answer over it gets one request to shorten it (the
+   * text alone, not the posting again, to stay inside Groq's per-minute
+   * token budget), and one still over is returned flagged, never cut.
    */
+  async writeAnswer(input: AnswerInput, options: LlmCallOptions = {}): Promise<AnswerOutput> {
+    const { apiKey, model } = await this.credentials();
+    const unit = input.limit?.unit ?? 'words';
+    const write = async (messages: ChatMessage[]) => {
+      for (let attempt = 0; ; attempt++) {
+        const text = cleanAnswer(await this.send(apiKey, model, messages, WRITING_SAMPLING, options));
+        if (text) return text;
+        if (attempt >= 1) throw new LlmError('malformed', 'Groq sent back an empty answer.');
+      }
+    };
+
+    let answer = await write([
+      { role: 'system', content: ANSWER_SYSTEM_PROMPT },
+      { role: 'user', content: buildAnswerUserMessage(input) },
+    ]);
+    let length = measure(answer, unit);
+    if (input.limit && length > input.limit.amount) {
+      const shorter = await write([
+        { role: 'system', content: SHORTEN_SYSTEM_PROMPT },
+        { role: 'user', content: buildShortenUserMessage(answer, input.limit, length) },
+      ]);
+      const shorterLength = measure(shorter, unit);
+      if (shorterLength < length) {
+        answer = shorter;
+        length = shorterLength;
+      }
+    }
+    return { answer, length, overLimit: input.limit !== null && length > input.limit.amount, model };
+  }
+
+  private async credentials(): Promise<{ apiKey: string; model: string }> {
+    const apiKey = (await this.getApiKey()).trim();
+    if (!apiKey) throw new LlmError('no-key', 'No Groq API key is set.');
+    return { apiKey, model: resolveGroqModel(await this.getModel()) };
+  }
+
+  /** One JSON request; a malformed reply is asked for once more. */
   private async requestJson<T>(
     system: string,
     user: string,
     parse: (reply: string) => T | null,
     options: LlmCallOptions,
   ): Promise<{ value: T; model: string }> {
-    const apiKey = (await this.getApiKey()).trim();
-    if (!apiKey) throw new LlmError('no-key', 'No Groq API key is set.');
-    const model = resolveGroqModel(await this.getModel());
-
-    const messages = [
+    const { apiKey, model } = await this.credentials();
+    const messages: ChatMessage[] = [
       { role: 'system', content: system },
       { role: 'user', content: user },
     ];
+    for (let attempt = 0; ; attempt++) {
+      const parsed = parse(await this.send(apiKey, model, messages, JSON_SAMPLING, options));
+      if (parsed) return { value: parsed, model };
+      if (attempt >= 1) throw new LlmError('malformed', "Groq's reply wasn't in the expected format.");
+    }
+  }
 
-    let malformedRetries = 1;
+  /** One completion's text. A rate limit is waited out once if Groq says it will clear soon. */
+  private async send(apiKey: string, model: string, messages: ChatMessage[], sampling: Sampling, options: LlmCallOptions): Promise<string> {
     let rateLimitRetries = 1;
     for (;;) {
-      const result = await this.complete(apiKey, model, messages, options.signal);
-      if (!result.ok) {
-        const canWait = result.status === 429 && rateLimitRetries > 0 && result.retryAfterMs !== null && result.retryAfterMs <= MAX_RATE_LIMIT_WAIT_MS;
-        if (canWait) {
-          rateLimitRetries -= 1;
-          await this.wait(result.retryAfterMs!, options.signal);
-          continue;
-        }
-        throw describeApiError(result.status, result.message, model, apiKey);
-      }
-
-      const parsed = parse(result.content);
-      if (parsed) return { value: parsed, model };
-      if (malformedRetries-- <= 0) throw new LlmError('malformed', "Groq's reply wasn't in the expected format.");
+      const result = await this.complete(apiKey, model, messages, sampling, options.signal);
+      if (result.ok) return result.content;
+      const canWait = result.status === 429 && rateLimitRetries > 0 && result.retryAfterMs !== null && result.retryAfterMs <= MAX_RATE_LIMIT_WAIT_MS;
+      if (!canWait) throw describeApiError(result.status, result.message, model, apiKey);
+      rateLimitRetries -= 1;
+      await this.wait(result.retryAfterMs!, options.signal);
     }
   }
 
@@ -145,7 +204,7 @@ export class GroqProvider implements LlmProvider {
     try {
       await sleep(ms, signal);
     } catch {
-      throw new LlmError('timeout', 'The full read took too long.');
+      throw new LlmError('timeout', 'Groq took too long to reply.');
     }
   }
 
@@ -155,8 +214,8 @@ export class GroqProvider implements LlmProvider {
    * whether it reasons isn't known in advance — they're sent, and dropped if
    * Groq rejects them.
    */
-  private async complete(apiKey: string, model: string, messages: object[], signal?: AbortSignal): Promise<ChatResult> {
-    const body = { model, messages, temperature: 0, max_completion_tokens: MAX_COMPLETION_TOKENS };
+  private async complete(apiKey: string, model: string, messages: ChatMessage[], sampling: Sampling, signal?: AbortSignal): Promise<ChatResult> {
+    const body = { model, messages, temperature: sampling.temperature, max_completion_tokens: sampling.maxTokens };
     const result = await this.post(apiKey, { ...body, reasoning_format: 'hidden', reasoning_effort: 'low' }, signal);
     if (!result.ok && result.status === 400 && /reasoning/i.test(result.message)) return this.post(apiKey, body, signal);
     return result;
@@ -173,7 +232,7 @@ export class GroqProvider implements LlmProvider {
       });
     } catch (error) {
       if (signal?.aborted || (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'TimeoutError'))) {
-        throw new LlmError('timeout', 'The full read took too long.');
+        throw new LlmError('timeout', 'Groq took too long to reply.');
       }
       throw new LlmError('network', "Couldn't reach Groq. Check your connection.");
     }
@@ -220,9 +279,5 @@ export class GroqProvider implements LlmProvider {
     return available.has(model)
       ? { ok: true, message: `The key works, and ${model} is available.` }
       : { ok: false, message: `The key works, but ${model} isn't in Groq's model list for this key. Check the model ID.` };
-  }
-
-  async generateCoverLetter(_jobId: string): Promise<string> {
-    throw new Error('GroqProvider.generateCoverLetter is not implemented yet (Phase 2).');
   }
 }
