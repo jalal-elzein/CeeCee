@@ -3,17 +3,31 @@ import { APPLICATION_STAGES, clearApplication, setStage, stageHistory, STAGE_LAB
 import {
   addToCollection,
   createCollection,
+  createSmartCollection,
   deleteCollection,
+  isSmart,
   listCollections,
   removeFromCollection,
   renameCollection,
   SAVED_COLLECTION_ID,
   setSaved,
+  smartFilterOf,
+  updateSmartFilter,
 } from '@/lib/tracking/collections';
+import { describeFilter } from '@/lib/tracking/describe-filter';
 import { storage } from '#imports';
 import { isScoredCategory } from '@/lib/scoring/taxonomy';
 import { isFilterActive, type JobFilter } from '@/lib/tracking/filters';
-import { deleteJob, listJobs, SORT_LABELS, type JobListRow, type JobListSort, type JobListView } from '@/lib/tracking/list';
+import {
+  deleteJob,
+  filterForView,
+  listJobs,
+  SORT_LABELS,
+  viewForFilter,
+  type JobListRow,
+  type JobListSort,
+  type JobListView,
+} from '@/lib/tracking/list';
 import { createFiltersPanel } from './filters-panel';
 import { element } from '@/lib/ui/dom';
 import { renderJobDetails } from '@/lib/ui/job-details';
@@ -45,6 +59,8 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <label>Sort <select id="sort"></select></label>
     </div>
 
+    <div id="smart-banner" class="smart-banner" hidden></div>
+
     <details id="filters" class="filters-panel">
       <summary>Filters <span id="filter-count" class="filter-count"></span></summary>
     </details>
@@ -57,10 +73,17 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <input id="new-collection-name" type="text" autocomplete="off" placeholder="New collection, e.g. MLOps jobs" />
         <button type="submit">Create</button>
       </form>
+      <p class="hint">
+        For a smart collection, which fills itself, search or filter the list and choose
+        “Save as a smart collection…” under the filters.
+      </p>
     </details>
 
     <p id="status" class="status" role="status"></p>
-    <p id="result-count" class="result-count" aria-live="polite"></p>
+    <div class="list-actions">
+      <p id="result-count" class="result-count" aria-live="polite"></p>
+      <button type="button" id="save-smart" class="link-button" hidden>Save as a smart collection…</button>
+    </div>
     <ul id="job-list" class="job-list"></ul>
   </main>
 `;
@@ -77,6 +100,8 @@ const searchInput = document.querySelector<HTMLInputElement>('#job-search')!;
 const filtersEl = document.querySelector<HTMLDetailsElement>('#filters')!;
 const filterCount = document.querySelector<HTMLSpanElement>('#filter-count')!;
 const resultCount = document.querySelector<HTMLParagraphElement>('#result-count')!;
+const smartBanner = document.querySelector<HTMLDivElement>('#smart-banner')!;
+const saveSmartButton = document.querySelector<HTMLButtonElement>('#save-smart')!;
 
 for (const [value, label] of Object.entries(SORT_LABELS)) sortSelect.append(Object.assign(element('option', undefined, label), { value }));
 
@@ -95,6 +120,37 @@ const state: PageState = await pageState.getValue();
 if (!(state.sort in SORT_LABELS)) state.sort = 'best-match';
 searchInput.value = state.filter.search ?? '';
 sortSelect.value = state.sort;
+
+/** Replaces the page state and syncs the controls that aren't redrawn on render. */
+function setState(next: PageState): void {
+  Object.assign(state, structuredClone(next));
+  searchInput.value = state.filter.search ?? '';
+  sortSelect.value = state.sort;
+}
+
+/**
+ * Set while a smart collection's filters are loaded into the page to be
+ * changed; `restore` is what the page showed before. Not remembered between
+ * visits: leaving mid-edit just leaves the filters on the page.
+ */
+let editing: { collection: Collection; restore: PageState } | null = null;
+
+function startEditing(collection: Collection): void {
+  const restore = structuredClone(state);
+  const { view, filter } = viewForFilter(smartFilterOf(collection) ?? {});
+  editing = { collection, restore };
+  setState({ ...state, view, collectionId: null, filter });
+  filtersEl.open = true;
+  statusEl.textContent = '';
+  void render();
+}
+
+function stopEditing(): void {
+  if (!editing) return;
+  const { restore } = editing;
+  editing = null;
+  setState(restore);
+}
 
 const filtersPanel = createFiltersPanel(filtersEl, (filter) => {
   state.filter = filter;
@@ -175,7 +231,8 @@ function stageSelect(row: JobListRow): HTMLSelectElement {
 
 function collectionControls(row: JobListRow, collections: Collection[]): HTMLElement {
   const wrap = element('div', 'job-collections');
-  const own = collections.filter((collection) => collection.id !== SAVED_COLLECTION_ID);
+  // Only collections filled by hand: smart ones choose their own jobs.
+  const own = collections.filter((collection) => collection.id !== SAVED_COLLECTION_ID && !isSmart(collection));
   const chips = element('ul', 'chips');
   for (const collection of own.filter((item) => row.collectionIds.includes(item.id))) {
     const chip = element('li');
@@ -264,7 +321,15 @@ function detailsPanel(row: JobListRow, collections: Collection[], entries: Reado
     void (async () => {
       const [sources, history] = await Promise.all([db.jobSources.where('jobId').equals(row.job.id).toArray(), stageHistory(row.job.id)]);
       details.append(
-        renderJobDetails({ job: row.job, score: row.score, entries, sources, history, collectionIds: row.collectionIds, collections }),
+        renderJobDetails({
+          job: row.job,
+          score: row.score,
+          entries,
+          sources,
+          history,
+          collectionIds: [...row.collectionIds, ...row.smartCollectionIds],
+          collections,
+        }),
       );
     })();
   });
@@ -274,19 +339,26 @@ function detailsPanel(row: JobListRow, collections: Collection[], entries: Reado
 }
 
 function renderCollections(collections: Collection[]): void {
+  const own = collections.filter((collection) => collection.id !== SAVED_COLLECTION_ID);
+  const manual = own.filter((collection) => !isSmart(collection));
+  const smart = own.filter(isSmart);
+
   // From the state, not the dropdown: on the first draw the dropdown is still empty.
   const current = state.collectionId ?? '';
   collectionFilter.replaceChildren(Object.assign(element('option', undefined, 'All'), { value: '' }));
-  for (const collection of collections.filter((item) => item.id !== SAVED_COLLECTION_ID)) {
-    collectionFilter.append(Object.assign(element('option', undefined, collection.name), { value: collection.id }));
+  for (const collection of manual) collectionFilter.append(Object.assign(element('option', undefined, collection.name), { value: collection.id }));
+  if (smart.length > 0) {
+    const group = Object.assign(element('optgroup'), { label: 'Smart collections' });
+    for (const collection of smart) group.append(Object.assign(element('option', undefined, collection.name), { value: collection.id }));
+    collectionFilter.append(group);
   }
-  collectionFilter.value = collections.some((collection) => collection.id === current) ? current : '';
+  collectionFilter.value = own.some((collection) => collection.id === current) ? current : '';
   state.collectionId = collectionFilter.value || null;
+  collectionFilter.disabled = editing !== null;
 
   collectionList.replaceChildren();
-  const own = collections.filter((collection) => collection.id !== SAVED_COLLECTION_ID);
   if (own.length === 0) collectionList.append(element('li', 'secondary-text', 'No collections yet.'));
-  for (const collection of own) {
+  for (const collection of [...manual, ...smart]) {
     const item = element('li');
     const rename = element('button', 'link-button', 'Rename');
     rename.type = 'button';
@@ -297,21 +369,97 @@ function renderCollections(collections: Collection[]): void {
     const remove = element('button', 'link-button', 'Delete');
     remove.type = 'button';
     remove.addEventListener('click', () => {
-      if (confirm(`Delete the collection “${collection.name}”? The jobs in it stay.`)) void change(() => deleteCollection(collection.id));
+      const question = isSmart(collection)
+        ? `Delete the smart collection “${collection.name}”? No jobs are deleted.`
+        : `Delete the collection “${collection.name}”? The jobs in it stay.`;
+      if (!confirm(question)) return;
+      if (editing?.collection.id === collection.id) stopEditing();
+      void change(() => deleteCollection(collection.id));
     });
-    item.append(element('span', undefined, collection.name), rename, remove);
+    item.append(element('span', undefined, collection.name));
+    if (isSmart(collection)) {
+      const edit = element('button', 'link-button', 'Edit filters');
+      edit.type = 'button';
+      edit.addEventListener('click', () => startEditing(collection));
+      item.append(element('span', 'smart-tag', 'smart'), rename, edit, remove);
+    } else {
+      item.append(rename, remove);
+    }
     collectionList.append(item);
   }
+}
+
+function bannerButton(label: string, onClick: () => void): HTMLButtonElement {
+  const node = element('button', undefined, label);
+  node.type = 'button';
+  node.addEventListener('click', onClick);
+  return node;
+}
+
+/** Above the list: what the chosen smart collection holds, or the controls for editing one. */
+function renderSmartBanner(collections: Collection[], nameOf: (entryId: string) => string | undefined): void {
+  smartBanner.replaceChildren();
+
+  if (editing) {
+    const { collection } = editing;
+    const buttons = element('div', 'button-row');
+    buttons.append(
+      bannerButton('Save changes', () => {
+        void change(async () => {
+          await updateSmartFilter(collection.id, filterForView(state.view, state.filter));
+          stopEditing();
+          state.collectionId = collection.id;
+        }, `Saved the changes to “${collection.name}”.`);
+      }),
+      bannerButton('Cancel', () => {
+        stopEditing();
+        statusEl.textContent = 'Nothing was changed.';
+        void render();
+      }),
+    );
+    smartBanner.hidden = false;
+    smartBanner.append(
+      element('p', undefined, `Editing the smart collection “${collection.name}”. Change the search, tab and filters until the list is right, then save.`),
+      buttons,
+    );
+    return;
+  }
+
+  const chosen = collections.find((collection) => collection.id === state.collectionId);
+  if (!chosen || !isSmart(chosen)) {
+    smartBanner.hidden = true;
+    return;
+  }
+  const filter = smartFilterOf(chosen);
+  smartBanner.hidden = false;
+  smartBanner.append(
+    element(
+      'p',
+      undefined,
+      filter
+        ? `Smart collection: ${describeFilter(filter, nameOf).join(' · ')}. Jobs join and leave it as they match.`
+        : 'This smart collection’s filters couldn’t be read, so it shows nothing. Edit its filters to set them again.',
+    ),
+    bannerButton('Edit filters', () => startEditing(chosen)),
+  );
 }
 
 async function render(): Promise<void> {
   const collections = await listCollections();
   renderCollections(collections);
-  for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
+  const smartChosen = collections.some((collection) => collection.id === state.collectionId && isSmart(collection));
+  for (const button of viewButtons) {
+    button.setAttribute('aria-pressed', String(!smartChosen && button.dataset.view === state.view));
+    // A smart collection's own filters say whether its jobs are saved or applied.
+    button.disabled = smartChosen;
+    button.title = smartChosen ? 'A smart collection chooses its own jobs. Pick “All” under Collection to use these.' : '';
+  }
   void pageState.setValue(state);
 
-  const [{ rows, totalInView }, allEntries] = await Promise.all([listJobs(state), db.taxonomyEntries.toArray()]);
+  const [{ rows, totalInView, unreadableSmartCollection }, allEntries] = await Promise.all([listJobs(state), db.taxonomyEntries.toArray()]);
   const entries = new Map(allEntries.map((entry) => [entry.id, entry]));
+  renderSmartBanner(collections, (id) => entries.get(id)?.canonicalName);
+  saveSmartButton.hidden = editing !== null || state.collectionId !== null || !isFilterActive(state.filter);
 
   // "Mentions" offers the vocabulary terms that count toward scores.
   const skills = allEntries
@@ -328,7 +476,15 @@ async function render(): Promise<void> {
 
   jobList.replaceChildren(...rows.map((row) => jobRow(row, collections, entries)));
   if (rows.length === 0) {
-    const message = narrowed && totalInView > 0 ? 'No jobs match this search and these filters.' : state.collectionId ? 'No jobs in this collection here.' : EMPTY[state.view];
+    const message = unreadableSmartCollection
+      ? 'Nothing to show until this smart collection’s filters are set again.'
+      : narrowed && totalInView > 0
+        ? 'No jobs match this search and these filters.'
+        : smartChosen
+          ? 'No jobs match this smart collection yet. New extractions that match will appear here.'
+          : state.collectionId
+            ? 'No jobs in this collection here.'
+            : EMPTY[state.view];
     jobList.append(element('li', 'empty', message));
   }
 }
@@ -356,6 +512,15 @@ collectionFilter.addEventListener('change', () => {
 sortSelect.addEventListener('change', () => {
   state.sort = sortSelect.value as JobListSort;
   void render();
+});
+saveSmartButton.addEventListener('click', () => {
+  const name = prompt('Name this smart collection. It will hold every job matching the current tab, search and filters, now and later.');
+  if (name === null) return;
+  void change(async () => {
+    const collection = await createSmartCollection(name, filterForView(state.view, state.filter));
+    // The list now comes from the collection itself, so the page's own filters start empty.
+    setState({ ...state, collectionId: collection.id, filter: {} });
+  }, 'Smart collection created. New jobs that match will appear in it on their own.');
 });
 newCollectionForm.addEventListener('submit', (event) => {
   event.preventDefault();

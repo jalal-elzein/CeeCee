@@ -25,6 +25,8 @@ export interface JobFilter {
   seenWithinDays?: number | null;
   /** Taxonomy entry IDs the posting must all mention, in any section. */
   mentions?: string[];
+  /** Only saved jobs. The jobs page sets this from its Saved tab when a smart collection is made. */
+  saved?: boolean;
 }
 
 export type VerdictFilter = 'worth-applying' | 'not-a-match' | 'no-verdict';
@@ -35,6 +37,7 @@ export interface FilterableRow {
   job: JobRecord;
   score: Score | null;
   stage: ApplicationStage | null;
+  saved?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -106,7 +109,8 @@ export function isFilterActive(filter: JobFilter): boolean {
       some(filter.visa) ||
       filter.salaryStated ||
       filter.seenWithinDays != null ||
-      some(filter.mentions),
+      some(filter.mentions) ||
+      filter.saved,
   );
 }
 
@@ -127,7 +131,8 @@ export function compileFilter(filter: JobFilter, now = Date.now()): (row: Filter
   const search = parsed && { include: parsed.include.map(wordStart), exclude: parsed.exclude.map(wordStart) };
   const mentions = some(filter.mentions) ? filter.mentions : null;
 
-  return ({ job, score, stage }) => {
+  return ({ job, score, stage, saved }) => {
+    if (filter.saved && !saved) return false;
     if (search) {
       const text = searchableText(job);
       if (!search.include.every((pattern) => pattern.test(text))) return false;
@@ -144,6 +149,54 @@ export function compileFilter(filter: JobFilter, now = Date.now()): (row: Filter
     if (mentions && !mentions.every((id) => job.resolvedEntryIds.includes(id))) return false;
     return true;
   };
+}
+
+const VERDICTS: readonly VerdictFilter[] = ['worth-applying', 'not-a-match', 'no-verdict'];
+const STAGES: readonly StageFilter[] = ['not-applied', 'applied', 'phone_screen', 'onsite', 'offer', 'rejected'];
+const ARRANGEMENTS: readonly (WorkArrangement | 'unknown')[] = ['remote', 'hybrid', 'on-site', 'unknown'];
+const VISA: readonly ('offered' | 'not-offered' | 'unknown')[] = ['offered', 'not-offered', 'unknown'];
+
+/**
+ * A filter read back from storage (a smart collection's `filterJson`, which
+ * may have come from a backup file), keeping only well-formed fields, so a
+ * damaged or hand-edited one narrows less rather than breaking the list.
+ */
+export function normalizeFilter(value: unknown): JobFilter {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  const raw = value as Record<string, unknown>;
+  const filter: JobFilter = {};
+  const listOf = <T>(key: string, allowed: readonly T[]): T[] | undefined => {
+    const list = raw[key];
+    if (!Array.isArray(list)) return undefined;
+    const kept = [...new Set(list.filter((item): item is T => allowed.includes(item as T)))];
+    return kept.length > 0 ? kept : undefined;
+  };
+  const fraction = (key: string) => {
+    const number = raw[key];
+    return typeof number === 'number' && number >= 0 && number <= 1 ? number : undefined;
+  };
+
+  if (typeof raw.search === 'string' && raw.search.trim()) filter.search = raw.search;
+  const verdicts = listOf('verdicts', VERDICTS);
+  if (verdicts) filter.verdicts = verdicts;
+  const minRequired = fraction('minRequiredScore');
+  if (minRequired !== undefined) filter.minRequiredScore = minRequired;
+  const minOverall = fraction('minOverallScore');
+  if (minOverall !== undefined) filter.minOverallScore = minOverall;
+  const stages = listOf('stages', STAGES);
+  if (stages) filter.stages = stages;
+  const arrangements = listOf('workArrangements', ARRANGEMENTS);
+  if (arrangements) filter.workArrangements = arrangements;
+  const visa = listOf('visa', VISA);
+  if (visa) filter.visa = visa;
+  if (raw.salaryStated === true) filter.salaryStated = true;
+  if (typeof raw.seenWithinDays === 'number' && raw.seenWithinDays > 0) filter.seenWithinDays = raw.seenWithinDays;
+  if (Array.isArray(raw.mentions)) {
+    const mentions = [...new Set(raw.mentions.filter((id): id is string => typeof id === 'string' && id.length > 0))];
+    if (mentions.length > 0) filter.mentions = mentions;
+  }
+  if (raw.saved === true) filter.saved = true;
+  return filter;
 }
 
 /** A salary to sort by: the top of the range, else the bottom. Currencies aren't converted. */

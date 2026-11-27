@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid';
 import { db, type Collection } from '@/lib/db';
+import { isFilterActive, normalizeFilter, type JobFilter } from './filters';
 
 /**
  * Collections are the user's own lists of jobs (design doc, "Collections are
@@ -7,6 +8,10 @@ import { db, type Collection } from '@/lib/db';
  * saving a job is putting it on that list, so like every collection it lives
  * apart from the job record and survives re-extraction, which overwrites
  * jobs freely.
+ *
+ * A smart collection (design doc, Phase 2) holds a filter instead of jobs:
+ * its jobs are whichever match when the list is shown, so new extractions
+ * join it on their own and nothing is ever added or removed by hand.
  */
 export const SAVED_COLLECTION_ID = 'saved';
 
@@ -22,22 +27,64 @@ export async function listCollections(): Promise<Collection[]> {
   return (await db.collections.toArray()).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 }
 
-export async function createCollection(name: string): Promise<Collection> {
-  const trimmed = name.trim().replace(/\s+/g, ' ');
+const tidyName = (name: string) => name.trim().replace(/\s+/g, ' ');
+
+async function addCollection(name: string, filterJson: string | null): Promise<Collection> {
+  const trimmed = tidyName(name);
   if (!trimmed) throw new Error('Give the collection a name.');
   const existing = await db.collections.toArray();
   if (existing.some((collection) => collection.name.toLowerCase() === trimmed.toLowerCase())) {
     throw new Error(`There's already a collection called “${trimmed}”.`);
   }
-  const collection: Collection = { id: nanoid(), name: trimmed, sortOrder: Math.max(0, ...existing.map((item) => item.sortOrder)) + 1 };
+  const collection: Collection = {
+    id: nanoid(),
+    name: trimmed,
+    sortOrder: Math.max(0, ...existing.map((item) => item.sortOrder)) + 1,
+    filterJson,
+  };
   await db.collections.add(collection);
   return collection;
 }
 
+export const createCollection = (name: string) => addCollection(name, null);
+
+export const isSmart = (collection: Collection) => typeof collection.filterJson === 'string';
+
+/** The smart collection's filter, or null if it can't be read (it then matches nothing, rather than everything). */
+export function smartFilterOf(collection: Collection): JobFilter | null {
+  if (!isSmart(collection)) return null;
+  try {
+    return normalizeFilter(JSON.parse(collection.filterJson!));
+  } catch {
+    return null;
+  }
+}
+
+function filterJsonFor(filter: JobFilter): string {
+  const normalized = normalizeFilter(filter);
+  // With nothing to narrow by, it would just be "All extracted".
+  if (!isFilterActive(normalized)) throw new Error('Search or pick a filter first: a smart collection needs something to choose jobs by.');
+  return JSON.stringify(normalized);
+}
+
+export async function createSmartCollection(name: string, filter: JobFilter): Promise<Collection> {
+  return addCollection(name, filterJsonFor(filter));
+}
+
+export async function updateSmartFilter(collectionId: string, filter: JobFilter): Promise<void> {
+  const collection = await db.collections.get(collectionId);
+  if (!collection || !isSmart(collection)) throw new Error('That smart collection no longer exists.');
+  await db.collections.update(collectionId, { filterJson: filterJsonFor(filter) });
+}
+
 export async function renameCollection(collectionId: string, name: string): Promise<void> {
-  const trimmed = name.trim().replace(/\s+/g, ' ');
+  const trimmed = tidyName(name);
   if (!trimmed) throw new Error('Give the collection a name.');
   if (collectionId === SAVED_COLLECTION_ID) throw new Error('Saved is built in and keeps its name.');
+  const clash = (await db.collections.toArray()).find(
+    (collection) => collection.id !== collectionId && collection.name.toLowerCase() === trimmed.toLowerCase(),
+  );
+  if (clash) throw new Error(`There's already a collection called “${trimmed}”.`);
   await db.collections.update(collectionId, { name: trimmed });
 }
 
@@ -52,6 +99,8 @@ export async function deleteCollection(collectionId: string): Promise<void> {
 
 export async function addToCollection(jobId: string, collectionId: string, addedAt = Date.now()): Promise<void> {
   if (collectionId === SAVED_COLLECTION_ID) await ensureSavedCollection();
+  const collection = await db.collections.get(collectionId);
+  if (collection && isSmart(collection)) throw new Error(`“${collection.name}” is a smart collection: it picks its jobs by its filters.`);
   await db.transaction('rw', db.collectionItems, async () => {
     const already = await db.collectionItems.where('jobId').equals(jobId).filter((item) => item.collectionId === collectionId).count();
     if (already === 0) await db.collectionItems.add({ jobId, collectionId, addedAt });

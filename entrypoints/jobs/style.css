@@ -151,6 +151,56 @@ button {
   opacity: 0.75;
 }
 
+.list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  font-size: 0.85rem;
+}
+
+/* Smart collections */
+
+.smart-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.88rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, light-dark(#1a5fb4, #99c1f1) 12%, transparent);
+}
+
+.smart-banner[hidden] {
+  display: none;
+}
+
+.smart-banner p {
+  margin: 0;
+  flex: 1 1 18rem;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.smart-tag {
+  padding: 0 0.45rem;
+  font-size: 0.75rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, light-dark(#1a5fb4, #99c1f1) 18%, transparent);
+}
+
+.view-tabs button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
 .collections-panel summary {
   cursor: pointer;
   font-size: 0.9rem;
