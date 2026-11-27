@@ -55,21 +55,26 @@ export const POSTING_SYSTEM_PROMPT = `You read job postings and return one JSON 
    - Only overall experience is yoe; skip per-skill years like "3 years of Python".
    - "evidence" is the sentence or phrase stating the requirement, copied exactly from the posting.
 
-3. "fields": {"title", "company", "location", "employmentType", "seniority", "workArrangement", "salary", "visaSponsorship"}, each null when the posting doesn't say.
-   - employmentType: e.g. "Full-time", "Part-time", "Contract", "Internship".
+3. "fields": {"title", "company", "location", "employmentType", "contractType", "seniority", "workArrangement", "salary", "visaSponsorship", "industry", "companySummary"}, each null when the posting doesn't say.
+   - employmentType: hours only, "Full-time" or "Part-time".
+   - contractType: "Permanent", "Contract", "Temporary", "Internship" or "Freelance".
+   - industry: the employer's industry in one to three words, e.g. "Fintech", "Healthcare", "E-commerce", "Cybersecurity".
    - seniority: e.g. "Entry", "Mid", "Senior", "Lead", "Principal".
    - workArrangement: "remote", "hybrid" or "on-site".
    - salary: {"text": exact quote from the posting, "min": number or null, "max": number or null, "currency": ISO code or null}.
    - visaSponsorship: null unless the posting mentions work visas or sponsorship; otherwise {"status": "offered" or "not-offered", "evidence": the exact sentence or phrase from the posting}.
+   - companySummary: one plain sentence of at most 25 words on what the employer does, based only on the posting. Null if the posting doesn't describe the employer.
 
 Return only the JSON object, shaped {"terms": [...], "hardRequirements": [...], "fields": {...}}. No markdown, no commentary.`;
 
 /**
  * Bump whenever the prompt asks for something new: stored reads from an
  * older version miss the cache, so saved postings pick up the new fields
- * the next time they're extracted. 2 added work arrangement and visa sponsorship.
+ * the next time they're extracted. 2 added work arrangement and visa
+ * sponsorship; 3 split contract type from full/part-time and added the
+ * employer's industry and a one-sentence summary.
  */
-export const POSTING_PROMPT_VERSION = 2;
+export const POSTING_PROMPT_VERSION = 3;
 
 export function buildPostingUserMessage(input: PostingExtractionInput): string {
   const known = input.knownTerms.slice(0, MAX_KNOWN_TERMS);
@@ -198,6 +203,9 @@ function normalizeFields(fields: Record<string, unknown>): LlmFields {
     workArrangement: normalizeWorkArrangement(fields.workArrangement),
     salary: salary && salaryText ? { text: salaryText, min: number(salary.min), max: number(salary.max), currency: text(salary.currency) } : null,
     visaSponsorship: normalizeVisa(fields.visaSponsorship),
+    contractType: text(fields.contractType),
+    industry: text(fields.industry),
+    companySummary: text(fields.companySummary),
   };
 }
 

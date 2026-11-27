@@ -1,48 +1,27 @@
-import type { JobSection, Score } from '@/lib/db';
+import type { Score } from '@/lib/db';
 import type { JobRecordDraft } from '@/lib/extraction/pipeline';
 import type { LlmStatus } from '@/lib/jobs/extract';
 import type { ExtractOutcome } from '@/lib/jobs/store';
 import type { PromotionSummary } from '@/lib/taxonomy/promotion';
 import { element } from './dom';
-import { renderScorePanel } from './score-panel';
+import { renderMatchGroups, renderScoreSummary } from './score-panel';
 
 /**
- * Renders an extracted posting. Built as a pure function so it can be
- * tested and screenshotted without a browser extension around it.
+ * The popup's card for an extracted posting: title and company, the
+ * job's facts as pills, the two match rings, what the company does, and
+ * the posting's skills sorted into matched, equivalent and missing.
  *
- * Nothing is invented: fields the extraction couldn't find are shown as
- * missing, and the confidence the record carries is displayed rather than
- * hidden (design doc, "partial extraction is never written as though
- * complete").
+ * Nothing is invented: fields the extraction couldn't find are left out
+ * or said to be missing, and a low-confidence read is labelled rather than
+ * presented as complete (design doc, "partial extraction is never written
+ * as though complete").
  */
-
-const SECTION_LABELS: Record<JobSection['kind'], string> = {
-  required: 'Required',
-  preferred: 'Preferred',
-  responsibilities: 'Responsibilities',
-  about: 'About',
-  benefits: 'Benefits',
-  other: 'Other',
-};
-
-
-/** One entry per distinct term, with how many times it appeared. */
-function countTerms(record: JobRecordDraft): { surfaceForm: string; count: number }[] {
-  const counts = new Map<string, { surfaceForm: string; count: number }>();
-  for (const term of record.extractedTerms) {
-    const key = term.surfaceForm.toLowerCase();
-    const existing = counts.get(key);
-    if (existing) existing.count += 1;
-    else counts.set(key, { surfaceForm: term.surfaceForm, count: 1 });
-  }
-  return [...counts.values()].sort((a, b) => b.count - a.count || a.surfaceForm.localeCompare(b.surfaceForm));
-}
 
 /** What the card says about this posting's history; nothing for a first sighting. */
 function historyNote(record: JobRecordDraft, outcome: ExtractOutcome): string | null {
   const firstSeen = new Date(record.firstSeenAt).toISOString().slice(0, 10);
-  if (outcome === 'unchanged') return `seen before · ${firstSeen}`;
-  if (outcome === 'updated') return `seen ${firstSeen} · edited since`;
+  if (outcome === 'unchanged') return `Seen before, on ${firstSeen}`;
+  if (outcome === 'updated') return `First seen ${firstSeen}, edited since`;
   return null;
 }
 
@@ -52,11 +31,11 @@ function llmNote(llm: LlmStatus | null): HTMLElement | null {
   if (llm.state === 'no-key') {
     return element(
       'p',
-      'hint',
-      "Add a Groq API key in Settings for the full read: experience and degree requirements, salary, and skills CeeCee doesn't know yet.",
+      'notice',
+      "Add a Groq API key in Settings for the full read: experience and degree requirements, salary, the company, and skills CeeCee doesn't know yet.",
     );
   }
-  return element('p', 'job-warning', `Couldn't complete the full read (${llm.message}) — showing what CeeCee found on its own. Try again in a moment.`);
+  return element('p', 'notice notice-warn', `Couldn't complete the full read (${llm.message}). Showing what CeeCee found on its own; try again in a moment.`);
 }
 
 /** Tells the user when the vocabulary changed, since it changes their scores too. */
@@ -70,7 +49,38 @@ function learnedNote(learned: PromotionSummary | null): HTMLElement | null {
     parts.push(`${learned.proposedGroups.length === 1 ? 'A new group is' : `${learned.proposedGroups.length} new groups are`} waiting for your review.`);
   }
   parts.push('Review them in Settings.');
-  return element('p', 'hint', parts.join(' '));
+  return element('p', 'notice', parts.join(' '));
+}
+
+const titleCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The job's facts as pills: the kind of role first, then pay and sponsorship, which stand out. */
+export function factPills(record: Pick<JobRecordDraft, 'seniority' | 'contractType' | 'employmentType' | 'workArrangement' | 'location' | 'salaryText' | 'visaSponsorship'>): HTMLElement[] {
+  const role = element('ul', 'pills job-facts');
+  for (const value of [record.seniority, record.contractType, record.employmentType, record.workArrangement && titleCase(record.workArrangement), record.location]) {
+    if (value) role.append(element('li', 'pill', value));
+  }
+  const money = element('ul', 'pills job-facts');
+  if (record.salaryText) money.append(element('li', 'pill pill-accent', record.salaryText));
+  if (record.visaSponsorship) {
+    const offered = record.visaSponsorship.status === 'offered';
+    const visa = element('li', `pill ${offered ? 'pill-good' : 'pill-bad'}`, offered ? 'Visa sponsorship' : 'No visa sponsorship');
+    visa.title = record.visaSponsorship.evidence;
+    money.append(visa);
+  }
+  return [role, money].filter((list) => list.childElementCount > 0);
+}
+
+/** Industry and a sentence on what the company does, or why they're missing. */
+function aboutCompany(record: JobRecordDraft): HTMLElement {
+  const section = element('section', 'about-company');
+  section.append(element('h3', 'section-title', 'About the company'));
+  if (record.industry) section.append(element('p', 'industry', record.industry));
+  if (record.companySummary) section.append(element('p', 'company-summary', record.companySummary));
+  if (!record.industry && !record.companySummary) {
+    section.append(element('p', 'hint', record.llm ? "The posting doesn't say much about the company." : 'Needs the full read: add a Groq API key in Settings.'));
+  }
+  return section;
 }
 
 export interface JobCardContext {
@@ -78,82 +88,31 @@ export interface JobCardContext {
   score?: Score | null;
   llm?: LlmStatus | null;
   learned?: PromotionSummary | null;
+  /** Save and mark-applied controls, placed under the title. */
+  tracking?: HTMLElement | null;
 }
 
-export function renderJobCard(record: JobRecordDraft, { outcome = 'new', score = null, llm = null, learned = null }: JobCardContext = {}): HTMLElement {
+export function renderJobCard(record: JobRecordDraft, { outcome = 'new', score = null, llm = null, learned = null, tracking = null }: JobCardContext = {}): HTMLElement {
   const card = element('article', 'job-card');
 
-  card.append(element('h2', 'job-title', record.title ?? 'Untitled posting'));
+  const head = element('header', 'job-head');
+  head.append(element('h2', 'job-title', record.title ?? 'Untitled posting'), element('p', 'job-company', record.company ?? 'Company not identified'));
+  const history = historyNote(record, outcome);
+  if (history) head.append(element('p', 'secondary-text', history));
+  card.append(head);
+  if (tracking) card.append(tracking);
+  card.append(...factPills(record));
 
-  const subtitle = [record.company, record.location].filter(Boolean).join(' · ');
-  card.append(element('p', 'job-subtitle', subtitle || 'Company not identified'));
+  const notices = [
+    outcome === 'unsaved' ? element('p', 'notice notice-bad', "Couldn't save this job, so it won't appear in your tracker. Try extracting again.") : null,
+    llmNote(llm),
+    learnedNote(learned),
+    // Low-confidence reads stay visible and labelled rather than quietly presented as complete.
+    record.extractionConfidence < 0.6 ? element('p', 'notice notice-warn', 'CeeCee only partly understood this page. Check the details before relying on them.') : null,
+  ].filter((notice): notice is HTMLElement => notice !== null);
+  card.append(...notices);
 
-  const meta = element('ul', 'job-meta');
-  const metaItems = [
-    record.salaryText ?? null,
-    record.employmentType ?? null,
-    record.workArrangement ?? null,
-    record.seniority ?? null,
-    record.visaSponsorship ? (record.visaSponsorship.status === 'offered' ? 'visa sponsorship' : 'no visa sponsorship') : null,
-    record.sourcePlatform,
-    record.postedDate ? `posted ${record.postedDate}` : null,
-    `${Math.round(record.extractionConfidence * 100)}% confidence`,
-    historyNote(record, outcome),
-  ].filter((item): item is string => Boolean(item));
-  for (const item of metaItems) meta.append(element('li', undefined, item));
-  card.append(meta);
-
-  if (outcome === 'unsaved') {
-    card.append(element('p', 'job-warning', "Couldn't save this job, so it won't appear in your list. Try extracting again."));
-  }
-
-  const note = llmNote(llm);
-  if (note) card.append(note);
-  const learnedText = learnedNote(learned);
-  if (learnedText) card.append(learnedText);
-
-  // Low-confidence extractions stay visible and labelled rather than being
-  // quietly presented as complete.
-  if (record.extractionConfidence < 0.6) {
-    card.append(element('p', 'job-warning', "CeeCee only partly understood this page — check the details before relying on them."));
-  }
-
-  card.append(renderScorePanel(record, score));
-
-  // How the page was read: useful when a score looks wrong, noise otherwise.
-  const details = element('details', 'extraction-details');
-  details.append(element('summary', undefined, 'How CeeCee read this page'));
-
-  const sections = record.sections.filter((section) => section.length > 0);
-  if (sections.length > 0) {
-    const list = element('ul', 'job-sections');
-    for (const section of sections) {
-      const item = element('li');
-      item.append(element('span', 'section-kind', SECTION_LABELS[section.kind]));
-      item.append(element('span', 'secondary-text', section.heading ?? `${section.length} chars`));
-      list.append(item);
-    }
-    details.append(element('h3', undefined, 'Sections'), list);
-  }
-
-  const terms = countTerms(record);
-  details.append(element('h3', undefined, `Terms recognized (${terms.length})`));
-  if (terms.length === 0) {
-    details.append(element('p', 'hint', 'None yet. The vocabulary grows as you add target jobs and extract more postings.'));
-  } else {
-    const list = element('ul', 'term-chips');
-    for (const { surfaceForm, count } of terms) {
-      const chip = element('li');
-      chip.append(element('span', undefined, surfaceForm));
-      if (count > 1) chip.append(element('span', 'secondary-text', `×${count}`));
-      list.append(chip);
-    }
-    details.append(list);
-  }
-
-  details.append(...mergeNotes(record));
-  card.append(details);
-
+  card.append(element('hr', 'divider'), renderScoreSummary(score), element('hr', 'divider'), aboutCompany(record), element('hr', 'divider'), renderMatchGroups(record, score));
   return card;
 }
 

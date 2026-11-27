@@ -42,7 +42,7 @@ export function mountAskPanel(container: HTMLElement): AskPanel {
   container.innerHTML = `
     <form class="ask-panel" novalidate>
       <h2 class="ask-heading">Ask about this job</h2>
-      <div class="ask-presets" role="group" aria-label="Common requests"></div>
+      <div class="ask-presets pills" role="group" aria-label="Common requests"></div>
       <label for="ask-request" class="visually-hidden">What should CeeCee write?</label>
       <textarea id="ask-request" rows="3" spellcheck="true"
         placeholder="e.g. Write a cover letter, or paste a question from the application form"></textarea>
@@ -61,15 +61,15 @@ export function mountAskPanel(container: HTMLElement): AskPanel {
         target roles…) to Groq. CeeCee leaves [notes in brackets] where details like projects and
         employers belong.
       </p>
-      <button type="submit" id="ask-submit">Write it</button>
+      <button type="submit" id="ask-submit" class="btn btn-primary btn-block">Write it</button>
       <p id="ask-status" class="status" role="status"></p>
       <div id="ask-result" class="ask-result" hidden>
         <label for="ask-answer" class="visually-hidden">Answer</label>
         <textarea id="ask-answer" rows="12"></textarea>
         <p id="ask-count" class="secondary-text"></p>
         <div class="ask-actions">
-          <button type="button" id="ask-copy">Copy</button>
-          <button type="submit" id="ask-again">Write another version</button>
+          <button type="button" id="ask-copy" class="btn btn-primary">Copy</button>
+          <button type="submit" id="ask-again" class="btn">Write another version</button>
         </div>
       </div>
     </form>
@@ -127,7 +127,7 @@ export function mountAskPanel(container: HTMLElement): AskPanel {
   }
 
   for (const preset of PRESETS) {
-    const button = element('button', 'preset', preset.label);
+    const button = element('button', 'preset btn btn-sm', preset.label);
     button.type = 'button';
     button.addEventListener('click', () => {
       if (!record) return;

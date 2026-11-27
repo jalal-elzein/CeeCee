@@ -69,7 +69,10 @@ export function postingContextOf(record: JobRecordDraft): PostingContext {
   const details = [
     ['Location', record.location],
     ['Employment type', record.employmentType],
+    ['Contract', record.contractType],
     ['Seniority', record.seniority],
+    ['Industry', record.industry],
+    ['About the company', record.companySummary],
     ['Work arrangement', record.workArrangement],
     ['Salary', record.salaryText],
     ['Visa sponsorship', visa],

@@ -41,6 +41,12 @@ export interface LlmFields {
   workArrangement?: WorkArrangement | null;
   /** Null when the posting doesn't mention it. Absent on reads made before it was asked for. */
   visaSponsorship?: VisaSponsorship | null;
+  /** Permanent, contract, temporary… — separate from full/part-time. Absent on reads made before it was asked for. */
+  contractType?: string | null;
+  /** The employer's industry in a few words. Absent on reads made before it was asked for. */
+  industry?: string | null;
+  /** One sentence on what the employer does, written by the model from the posting, so not grounded word for word. */
+  companySummary?: string | null;
   /** `text` appears verbatim in the posting; the numbers are the model's reading of it. */
   salary: { text: string; min: number | null; max: number | null; currency: string | null } | null;
 }
@@ -113,8 +119,15 @@ export interface JobRecord {
   title: string | null;
   company: string | null;
   location?: string;
+  /** Full-time or part-time. Reads before prompt version 3 may hold a contract type here instead. */
   employmentType?: string;
+  /** Permanent, contract, temporary, internship or freelance. */
+  contractType?: string;
   seniority?: string;
+  /** The employer's industry, from the full read. */
+  industry?: string;
+  /** One sentence on what the employer does, from the full read: a summary, not a quote. */
+  companySummary?: string;
   salaryRange?: { min?: number; max?: number; currency?: string };
   /** The salary as the posting wrote it. */
   salaryText?: string;

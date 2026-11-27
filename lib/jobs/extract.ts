@@ -37,7 +37,8 @@ const inFlight = new Map<string, Promise<LlmExtraction>>();
 /**
  * Fields the model claims the page states must actually appear on it —
  * the same grounding as terms, done here because the page isn't stored.
- * Employment type and seniority may be inferred, so they pass through.
+ * Employment type, seniority and industry may be inferred, and the
+ * company summary is written by the model, so they pass through.
  */
 function groundFields(fields: LlmFields, page: ReadablePage, head: string, description: string): LlmFields {
   const pageText = [page.pageTitle, head, description].join('\n');

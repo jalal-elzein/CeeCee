@@ -1,76 +1,122 @@
 import type { ExtractResponse } from '@/entrypoints/background';
 import type { JobRecordDraft } from '@/lib/extraction/pipeline';
 import { renderJobCard } from '@/lib/ui/job-card';
+import { applyStoredTheme, themeToggle } from '@/lib/ui/theme';
 import { renderTrackingBar } from '@/lib/ui/tracking-bar';
 import { mountAskPanel } from './ask-panel';
+import '@/lib/ui/theme.css';
 import './style.css';
 
-// Extraction is always user-triggered: these buttons are the only way in
-// (design doc, "Decision — extraction is always manually triggered").
+applyStoredTheme();
+
+// Three views: the extract button until a job is read, then its card, and
+// the ask form in place of the card. Extraction is always user-triggered:
+// these buttons are the only way in (design doc, "Decision — extraction is
+// always manually triggered").
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <div class="app">
     <header class="app-header">
-      <h1>CeeCee</h1>
-      <nav class="header-links">
-        <a href="#" id="open-jobs" class="options-link">Your jobs</a>
-        <a href="#" id="open-options" class="options-link">Settings</a>
+      <div class="brand"><span class="brand-mark" aria-hidden="true">C</span>CeeCee</div>
+      <nav class="header-links" aria-label="CeeCee pages">
+        <a href="#" id="open-jobs">Tracker</a>
+        <a href="#" id="open-options">Settings</a>
       </nav>
     </header>
-    <div class="main-actions">
-      <button id="extract" type="button">Extract this job</button>
-      <button id="ask" type="button" class="secondary-button" aria-expanded="false" aria-controls="ask-section">Ask about this job…</button>
-    </div>
+
+    <section id="start-view" class="start-view">
+      <p class="start-text">Open a job posting, then let CeeCee read it.</p>
+      <button id="extract" type="button" class="btn btn-primary extract-button">Extract this job</button>
+      <button id="ask" type="button" class="btn btn-ghost btn-sm">Or ask about this job…</button>
+    </section>
+
     <p id="status" class="status" role="status"></p>
-    <section id="ask-section" aria-label="Ask about this job"></section>
-    <div id="result"></div>
+
+    <section id="result-view" class="result-view" hidden>
+      <div id="result"></div>
+      <div class="card-actions">
+        <button id="ask-result" type="button" class="btn btn-primary btn-block">Ask about this job</button>
+        <button id="re-extract" type="button" class="btn btn-block">Re-extract</button>
+      </div>
+    </section>
+
+    <section id="ask-view" class="ask-view" aria-label="Ask about this job" hidden>
+      <button id="ask-back" type="button" class="btn btn-ghost btn-sm back-button">← Back to the job</button>
+      <div id="ask-section"></div>
+    </section>
   </div>
 `;
 
+const headerLinks = document.querySelector<HTMLElement>('.header-links')!;
+headerLinks.append(themeToggle());
+
+const startView = document.querySelector<HTMLElement>('#start-view')!;
+const resultView = document.querySelector<HTMLElement>('#result-view')!;
+const askView = document.querySelector<HTMLElement>('#ask-view')!;
 const extractButton = document.querySelector<HTMLButtonElement>('#extract')!;
 const askButton = document.querySelector<HTMLButtonElement>('#ask')!;
+const askResultButton = document.querySelector<HTMLButtonElement>('#ask-result')!;
+const reExtractButton = document.querySelector<HTMLButtonElement>('#re-extract')!;
+const backButton = document.querySelector<HTMLButtonElement>('#ask-back')!;
 const statusEl = document.querySelector<HTMLParagraphElement>('#status')!;
 const resultEl = document.querySelector<HTMLDivElement>('#result')!;
-const askSection = document.querySelector<HTMLElement>('#ask-section')!;
 
-const askPanel = mountAskPanel(askSection);
+const askPanel = mountAskPanel(document.querySelector<HTMLElement>('#ask-section')!);
+
+type View = 'start' | 'result' | 'ask';
+
+function show(view: View): void {
+  startView.hidden = view !== 'start';
+  resultView.hidden = view !== 'result';
+  askView.hidden = view !== 'ask';
+  window.scrollTo(0, 0);
+}
 
 /** The posting shown in the popup, which "Ask" writes from. */
 let current: JobRecordDraft | null = null;
 
+const busyButtons = [extractButton, askButton, askResultButton, reExtractButton];
+
 /** Reads the page and shows the card. Returns the posting, or null with the reason in the status line. */
 async function extract(): Promise<JobRecordDraft | null> {
-  extractButton.disabled = askButton.disabled = true;
+  for (const button of busyButtons) button.disabled = true;
+  const label = extractButton.textContent;
+  extractButton.textContent = 'Reading this page…';
+  reExtractButton.textContent = 'Reading this page…';
+  // One wait for everything (design doc, "Merging the two passes" — Flow).
+  statusEl.textContent = 'This can take a few seconds.';
   current = null;
   askPanel.close();
-  askButton.setAttribute('aria-expanded', 'false');
-  // One wait for everything (design doc, "Merging the two passes" — Flow).
-  statusEl.textContent = 'Reading this page… this can take a few seconds.';
-  resultEl.replaceChildren();
 
   try {
     const response: ExtractResponse = await browser.runtime.sendMessage({ type: 'ceecee:extract' });
     if (!response?.ok) {
       statusEl.textContent = response?.error ?? 'Extraction failed.';
+      show('start');
       return null;
     }
     statusEl.textContent = '';
-    const card = renderJobCard(response.record, { outcome: response.outcome, score: response.score, llm: response.llm, learned: response.learned });
     // Tracking needs a saved job; an unsaved one's card already says why.
-    if (response.outcome !== 'unsaved') card.prepend(await renderTrackingBar(response.record.id, openJobsPage));
-    resultEl.append(card);
+    const tracking = response.outcome !== 'unsaved' ? await renderTrackingBar(response.record.id) : null;
+    resultEl.replaceChildren(
+      renderJobCard(response.record, { outcome: response.outcome, score: response.score, llm: response.llm, learned: response.learned, tracking }),
+    );
     current = response.record;
+    show('result');
     return current;
   } catch (error) {
     statusEl.textContent = `Extraction failed: ${error instanceof Error ? error.message : String(error)}`;
+    show('start');
     return null;
   } finally {
-    extractButton.disabled = askButton.disabled = false;
+    for (const button of busyButtons) button.disabled = false;
+    extractButton.textContent = label;
+    reExtractButton.textContent = 'Re-extract';
   }
 }
 
 async function openAsk(record: JobRecordDraft): Promise<void> {
   await askPanel.open(record);
-  askButton.setAttribute('aria-expanded', 'true');
+  show('ask');
 }
 
 extractButton.addEventListener('click', async () => {
@@ -79,24 +125,26 @@ extractButton.addEventListener('click', async () => {
   if (record && (await askPanel.hasDraftFor(record.id))) await openAsk(record);
 });
 
+reExtractButton.addEventListener('click', () => void extract());
+
 // Asking needs the posting, so it reads the page first if that hasn't happened yet.
 askButton.addEventListener('click', async () => {
   const record = current ?? (await extract());
   if (record) await openAsk(record);
 });
+askResultButton.addEventListener('click', () => {
+  if (current) void openAsk(current);
+});
+backButton.addEventListener('click', () => show(current ? 'result' : 'start'));
 
 document.querySelector<HTMLAnchorElement>('#open-options')!.addEventListener('click', (event) => {
   event.preventDefault();
   browser.runtime.openOptionsPage();
 });
 
-/** The tracked-jobs list opens in its own tab: it's a page to work in, not a popup. */
-function openJobsPage(): void {
-  void browser.tabs.create({ url: browser.runtime.getURL('/jobs.html') });
-  window.close();
-}
-
+/** The tracker opens in its own tab: it's a page to work in, not a popup. */
 document.querySelector<HTMLAnchorElement>('#open-jobs')!.addEventListener('click', (event) => {
   event.preventDefault();
-  openJobsPage();
+  void browser.tabs.create({ url: browser.runtime.getURL('/jobs.html') });
+  window.close();
 });

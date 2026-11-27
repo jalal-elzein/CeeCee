@@ -136,7 +136,7 @@ export function createFiltersPanel(container: HTMLElement, onChange: (filter: Jo
   input.setAttribute('aria-label', 'Only jobs mentioning this skill');
   const datalist = element('datalist');
   datalist.id = 'filter-skill-options';
-  const add = element('button', undefined, 'Add');
+  const add = element('button', 'btn btn-sm', 'Add');
   add.type = 'submit';
   const hint = element('p', 'hint');
   form.append(input, add, datalist);

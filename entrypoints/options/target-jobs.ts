@@ -63,7 +63,7 @@ export async function mountTargetJobs(container: HTMLElement): Promise<void> {
 
     <ul id="target-job-selected" class="selected-jobs" aria-label="Selected target jobs" hidden></ul>
 
-    <button id="target-jobs-save" type="button">Save target jobs</button>
+    <button id="target-jobs-save" type="button" class="primary">Save target jobs</button>
     <p id="target-jobs-status" class="status" role="status"></p>
   `;
 

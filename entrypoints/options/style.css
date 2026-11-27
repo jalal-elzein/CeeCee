@@ -1,71 +1,145 @@
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
-}
+/* Settings: layout only. Colours, pills and shapes come from lib/ui/theme.css. */
 
 body {
-  margin: 0;
   display: flex;
   justify-content: center;
 }
 
 .settings {
-  width: 100%;
-  max-width: 480px;
-  padding: 2rem 1rem;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  width: 100%;
+  max-width: 1180px;
+  padding: 1.75rem 1.5rem 3rem;
+}
+
+.page-header .brand {
+  font-size: 1.45rem;
+}
+
+/* Profile on the left, everything else stacked on the right */
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.settings-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+@media (max-width: 860px) {
+  .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .settings-section {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.6rem;
+  min-width: 0;
 }
 
-.settings-section + .settings-section {
-  padding-top: 1.5rem;
-  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+.settings-section h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
-h1 {
-  font-size: 1.3rem;
-  margin: 0;
+.settings-section h3 {
+  margin-top: 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
-h2 {
-  font-size: 1.05rem;
-  margin: 0;
+.settings-section label {
+  font-size: 0.88rem;
+  font-weight: 550;
 }
 
-h3 {
-  font-size: 0.95rem;
-  margin: 0;
-}
-
-input,
-select {
-  padding: 0.5rem;
-  font-size: 1rem;
+.settings-section label.check {
+  font-weight: 400;
 }
 
 .hint {
-  font-size: 0.85rem;
-  opacity: 0.75;
-  margin: 0 0 0.5rem;
+  margin-bottom: 0.15rem;
 }
 
-.secondary-text {
-  font-size: 0.8rem;
-  opacity: 0.75;
-}
+/* Buttons: every plain button here is the shared round button */
 
-button {
+.settings button {
   align-self: flex-start;
-  padding: 0.5rem 1.25rem;
-  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 1.1rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
   cursor: pointer;
+}
+
+.settings button:hover {
+  background: var(--surface-2);
+}
+
+.settings button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings button.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+
+.settings button.primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+.settings button.danger {
+  border-color: color-mix(in srgb, var(--bad) 50%, transparent);
+  color: var(--bad);
+}
+
+.settings button.small-button,
+.settings .remove-button {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+.settings button.theme-toggle {
+  align-self: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+}
+
+.settings button.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .button-row {
@@ -75,13 +149,18 @@ button {
 }
 
 .status {
-  min-height: 1.2em;
-  font-size: 0.85rem;
-  opacity: 0.8;
   margin: 0;
 }
 
-/* Target jobs search */
+input[type='text'],
+input[type='number'],
+input[type='password'],
+input[type='search'],
+select {
+  width: 100%;
+}
+
+/* Combobox: target job search and the profile's term fields */
 
 .combobox {
   position: relative;
@@ -94,29 +173,29 @@ button {
   top: 100%;
   left: 0;
   right: 0;
-  z-index: 1;
-  margin: 2px 0 0;
-  padding: 0.25rem 0;
+  z-index: 2;
+  margin: 4px 0 0;
+  padding: 0.3rem;
   list-style: none;
   max-height: 20rem;
   overflow-y: auto;
-  background: Canvas;
-  color: CanvasText;
-  border: 1px solid color-mix(in srgb, CanvasText 25%, transparent);
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 
 .combobox-results [role='option'] {
   display: flex;
   flex-direction: column;
-  padding: 0.4rem 0.6rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .combobox-results [role='option'][aria-selected='true'] {
-  background: Highlight;
-  color: HighlightText;
+  background: var(--accent-soft);
+  color: var(--text);
 }
 
 .combobox-results [role='option'][aria-disabled='true'] {
@@ -126,20 +205,20 @@ button {
 
 .selected-jobs {
   list-style: none;
-  margin: 0 0 0.5rem;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: 0.4rem;
 }
 
 .selected-jobs li {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  border-radius: 6px;
+  padding: 0.5rem 0.6rem 0.5rem 0.9rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
 }
 
 .selected-job-text {
@@ -149,25 +228,19 @@ button {
   flex-direction: column;
 }
 
-.remove-button {
-  align-self: center;
-  padding: 0.25rem 0.6rem;
-  font-size: 0.8rem;
-}
-
 /* Profile */
 
 .field-group {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  margin-top: 0.5rem;
+  gap: 0.9rem;
+  padding-top: 0.25rem;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: 0.35rem;
 }
 
 .field .hint {
@@ -177,13 +250,14 @@ button {
 .field-error {
   margin: 0;
   font-size: 0.85rem;
-  color: light-dark(#b3261e, #f2b8b5);
+  color: var(--bad);
 }
 
 input[aria-invalid='true'] {
-  outline: 2px solid light-dark(#b3261e, #f2b8b5);
-  outline-offset: 1px;
+  border-color: var(--bad);
 }
+
+/* Term chips, styled as the shared pills */
 
 .term-chips {
   list-style: none;
@@ -191,25 +265,27 @@ input[aria-invalid='true'] {
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: 0.35rem;
 }
 
 .term-chips li {
   display: inline-flex;
   align-items: center;
-  gap: 0.125rem;
+  gap: 0.1rem;
   max-width: 100%;
-  padding: 0.15rem 0.2rem 0.15rem 0.65rem;
-  font-size: 0.85rem;
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 999px;
+  padding: 0.15rem 0.2rem 0.15rem 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .term-chips li > span {
   overflow-wrap: anywhere;
 }
 
-.chip-remove {
+.settings button.chip-remove {
   align-self: center;
   padding: 0 0.45rem;
   font-size: 1rem;
@@ -217,20 +293,14 @@ input[aria-invalid='true'] {
   color: inherit;
   background: transparent;
   border: none;
-  border-radius: 999px;
 }
 
-.chip-remove:hover,
-.chip-remove:focus-visible {
+.settings button.chip-remove:hover,
+.settings button.chip-remove:focus-visible {
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
 
 /* Vocabulary */
-
-.small-button {
-  padding: 0.25rem 0.75rem;
-  font-size: 0.85rem;
-}
 
 .vocabulary-list {
   list-style: none;
@@ -238,46 +308,30 @@ input[aria-invalid='true'] {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  max-height: 22rem;
+  overflow-y: auto;
 }
 
 .vocabulary-list li {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  padding: 0.45rem 0.5rem 0.45rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 0.88rem;
 }
 
 .vocabulary-list li > div:first-child {
   overflow-wrap: anywhere;
 }
 
-.import-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.75rem;
-  border-radius: 8px;
-  background: color-mix(in srgb, currentColor 6%, transparent);
-}
-
-.import-preview p {
-  margin: 0;
-}
-
-.check {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.9rem;
-}
-
 .vocabulary-add {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
 
 .inline-form {
@@ -290,11 +344,36 @@ input[aria-invalid='true'] {
   min-width: 0;
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* Your data */
+
+.import-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.import-preview p {
+  margin: 0;
+}
+
+input[type='file'] {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+input[type='file']::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
 }

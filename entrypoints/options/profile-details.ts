@@ -67,7 +67,7 @@ const LIST_FIELDS: Record<ListField, { label: string; hint: string; placeholder:
  */
 export async function mountProfileDetails(container: HTMLElement): Promise<void> {
   container.innerHTML = `
-    <h2 id="profile-heading">About you</h2>
+    <h2 id="profile-heading">User profile</h2>
     <p class="hint">
       Everything here is optional. If a job asks for something you've left blank, CeeCee tells you it
       couldn't check it rather than counting it against you.
@@ -114,7 +114,7 @@ export async function mountProfileDetails(container: HTMLElement): Promise<void>
       <div data-list-field="targetIndustries"></div>
     </div>
 
-    <button id="profile-save" type="button" disabled>Save profile</button>
+    <button id="profile-save" type="button" class="primary" disabled>Save profile</button>
     <p id="profile-status" class="status" role="status"></p>
   `;
 

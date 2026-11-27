@@ -5,17 +5,32 @@ import { mountProfileDetails } from './profile-details';
 import { mountTargetJobs } from './target-jobs';
 import { mountDataSection } from './data';
 import { mountVocabulary } from './vocabulary';
+import { applyStoredTheme, themeToggle } from '@/lib/ui/theme';
+import '@/lib/ui/theme.css';
 import './style.css';
 
-// Settings: the Groq API key (design doc, MVP feature scope), target jobs
-// (which seed the taxonomy), and the rest of the user profile. Each section
-// saves on its own.
+applyStoredTheme();
+
+// Settings: the user profile on the left; target jobs (which seed the
+// taxonomy), the LLM settings (design doc, MVP feature scope), the
+// vocabulary and backups on the right. Each section saves on its own.
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <main class="settings">
-    <h1>CeeCee Settings</h1>
+    <header class="app-header page-header">
+      <h1 class="brand"><span class="brand-mark" aria-hidden="true">C</span>CeeCee <span class="brand-page">Settings</span></h1>
+      <nav class="header-links" aria-label="CeeCee pages">
+        <a href="#" id="open-jobs">Tracker</a>
+      </nav>
+    </header>
 
-    <form id="api-key-form" class="settings-section" aria-labelledby="api-key-heading">
-      <h2 id="api-key-heading">Groq</h2>
+    <div class="settings-grid">
+    <section id="profile" class="card settings-section profile-card" aria-labelledby="profile-heading"></section>
+
+    <div class="settings-column">
+    <section id="target-jobs" class="card settings-section" aria-labelledby="target-jobs-heading"></section>
+
+    <form id="api-key-form" class="card settings-section" aria-labelledby="api-key-heading">
+      <h2 id="api-key-heading">LLM settings</h2>
       <label for="groq-api-key">API key</label>
       <!-- "new-password", not "off": Firefox ignores "off" on password fields and may autofill a saved login here. -->
       <input id="groq-api-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="gsk_…" />
@@ -34,21 +49,25 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         Leave blank for ${DEFAULT_GROQ_MODEL}.
       </p>
       <div class="button-row">
-        <button type="submit">Save</button>
+        <button type="submit" class="primary">Save</button>
         <button type="button" id="test-groq">Test connection</button>
       </div>
       <p id="api-key-status" class="status" role="status"></p>
     </form>
 
-    <section id="target-jobs" class="settings-section" aria-labelledby="target-jobs-heading"></section>
+    <section id="vocabulary" class="card settings-section" aria-labelledby="vocabulary-heading"></section>
 
-    <section id="profile" class="settings-section" aria-labelledby="profile-heading"></section>
-
-    <section id="vocabulary" class="settings-section" aria-labelledby="vocabulary-heading"></section>
-
-    <section id="data" class="settings-section" aria-labelledby="data-heading"></section>
+    <section id="data" class="card settings-section" aria-labelledby="data-heading"></section>
+    </div>
+    </div>
   </main>
 `;
+
+document.querySelector<HTMLElement>('.header-links')!.append(themeToggle());
+document.querySelector<HTMLAnchorElement>('#open-jobs')!.addEventListener('click', (event) => {
+  event.preventDefault();
+  void browser.tabs.create({ url: browser.runtime.getURL('/jobs.html') });
+});
 
 const apiKeyForm = document.querySelector<HTMLFormElement>('#api-key-form')!;
 const apiKeyInput = document.querySelector<HTMLInputElement>('#groq-api-key')!;

@@ -33,8 +33,13 @@ import { renderBoard } from './board-view';
 import { createFiltersPanel } from './filters-panel';
 import { element } from '@/lib/ui/dom';
 import { renderJobDetails } from '@/lib/ui/job-details';
-import { verdictText } from '@/lib/ui/score-panel';
+import { factPills } from '@/lib/ui/job-card';
+import { percent, scoreTone, verdictText } from '@/lib/ui/score-panel';
+import { applyStoredTheme, themeToggle } from '@/lib/ui/theme';
+import '@/lib/ui/theme.css';
 import './style.css';
+
+applyStoredTheme();
 
 // The tracked-jobs list (design doc, MVP: "a single list view of tracked
 // jobs with the match score and application verdict visible", plus
@@ -43,23 +48,25 @@ import './style.css';
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <main class="jobs">
-    <header class="jobs-header">
-      <h1>Your jobs</h1>
-      <a href="#" id="open-options">Settings</a>
+    <header class="app-header page-header">
+      <h1 class="brand"><span class="brand-mark" aria-hidden="true">C</span>CeeCee <span class="brand-page">Your jobs</span></h1>
+      <nav class="header-links" aria-label="CeeCee pages">
+        <a href="#" id="open-options">Settings</a>
+      </nav>
     </header>
 
     <input id="job-search" class="job-search" type="search" autocomplete="off" spellcheck="false"
       placeholder='Search: words, "exact phrases", -exclude' aria-label="Search jobs" />
 
     <div class="toolbar">
-      <div class="view-tabs" role="group" aria-label="Show">
+      <div class="segmented view-tabs" role="group" aria-label="Show">
         <button type="button" data-view="saved">Saved</button>
         <button type="button" data-view="applied">Applied</button>
         <button type="button" data-view="all">All extracted</button>
       </div>
       <label>Collection <select id="collection-filter"></select></label>
       <label>Sort <select id="sort"></select></label>
-      <div class="view-tabs layout-tabs" role="group" aria-label="Layout">
+      <div class="segmented layout-tabs" role="group" aria-label="Layout">
         <button type="button" data-layout="list">List</button>
         <button type="button" data-layout="board">Board</button>
       </div>
@@ -77,7 +84,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <form id="new-collection" class="inline-form">
         <label for="new-collection-name" class="visually-hidden">New collection name</label>
         <input id="new-collection-name" type="text" autocomplete="off" placeholder="New collection, e.g. MLOps jobs" />
-        <button type="submit">Create</button>
+        <button type="submit" class="btn btn-sm">Create</button>
       </form>
       <p class="hint">
         For a smart collection, which fills itself, search or filter the list and choose
@@ -96,6 +103,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
 `;
 
 const pageEl = document.querySelector<HTMLElement>('main.jobs')!;
+document.querySelector<HTMLElement>('.header-links')!.append(themeToggle());
 const viewButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-view]')];
 const layoutButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-layout]')];
 const boardEl = document.querySelector<HTMLDivElement>('#job-board')!;
@@ -195,7 +203,12 @@ async function change(action: () => Promise<unknown>, message = ''): Promise<voi
   await render();
 }
 
-const percent = (value: number) => `${Math.round(value * 100)}%`;
+
+function scoreBadge(value: number, caption: string): HTMLElement {
+  const badge = element('span', `score-badge pill-${scoreTone(value)}`);
+  badge.append(document.createTextNode(percent(value)), element('span', 'pill-detail', caption));
+  return badge;
+}
 
 function scoreLine(score: Score | null): HTMLElement {
   const line = element('div', 'job-score');
@@ -206,13 +219,11 @@ function scoreLine(score: Score | null): HTMLElement {
   if (score.unavailable === 'empty-profile') line.append(element('span', 'secondary-text', 'No score: add your skills in Settings'));
   else if (score.overallScore === null) line.append(element('span', 'secondary-text', 'No recognized skills to score'));
   else {
-    if (score.requiredScore !== null) line.append(element('strong', 'score-value', percent(score.requiredScore)), element('span', 'secondary-text', 'required'));
+    if (score.requiredScore !== null) line.append(scoreBadge(score.requiredScore, 'required'));
     const hasNiceToHaves = score.requirements.some((requirement) => requirement.section === 'preferred');
-    if (hasNiceToHaves || score.requiredScore === null) {
-      line.append(element('span', 'score-secondary', percent(score.overallScore)), element('span', 'secondary-text', 'with nice-to-haves'));
-    }
+    if (hasNiceToHaves || score.requiredScore === null) line.append(scoreBadge(score.overallScore, 'with nice-to-haves'));
   }
-  if (score.verdict !== null) line.append(element('span', `verdict ${score.verdict ? 'verdict-yes' : 'verdict-no'}`, verdictText(score)));
+  if (score.verdict !== null) line.append(element('span', `pill verdict ${score.verdict ? 'pill-good' : 'pill-bad'}`, verdictText(score)));
   return line;
 }
 
@@ -286,35 +297,28 @@ function jobRow(row: JobListRow, collections: Collection[], entries: ReadonlyMap
   title.href = job.sourceUrl;
   title.target = '_blank';
   title.rel = 'noopener';
-  heading.append(title, element('span', 'secondary-text', [job.company, job.location].filter(Boolean).join(' · ') || 'Company not identified'));
+  heading.append(title, element('span', 'job-company', job.company ?? 'Company not identified'));
 
-  const visa = job.visaSponsorship && (job.visaSponsorship.status === 'offered' ? 'visa sponsorship' : 'no visa sponsorship');
-  const meta = [
-    job.salaryText,
-    job.employmentType,
-    job.workArrangement,
-    job.seniority,
-    visa,
-    job.sourcePlatform,
-    `first seen ${new Date(job.firstSeenAt).toISOString().slice(0, 10)}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const facts = element('div', 'job-fact-rows');
+  facts.append(...factPills(job));
+  const meta = [job.industry, job.sourcePlatform, `first seen ${new Date(job.firstSeenAt).toISOString().slice(0, 10)}`].filter(Boolean).join(' · ');
 
   const controls = element('div', 'job-controls');
-  const save = element('button', row.saved ? 'toggle on' : 'toggle', row.saved ? '★ Saved' : '☆ Save');
+  const save = element('button', 'btn btn-sm', row.saved ? '★ Saved' : '☆ Save');
   save.type = 'button';
   save.setAttribute('aria-pressed', String(row.saved));
   save.addEventListener('click', () => void change(() => setSaved(job.id, !row.saved)));
 
-  const remove = element('button', 'delete-job', 'Delete');
+  const remove = element('button', 'btn btn-sm btn-ghost btn-danger delete-job', 'Delete');
   remove.type = 'button';
   remove.addEventListener('click', () => {
     if (confirm(`Delete “${job.title ?? 'this job'}” and everything tracked about it?`)) void change(() => deleteJob(job.id), 'Deleted.');
   });
 
   controls.append(save, stageSelect(row), collectionControls(row, collections), remove);
-  item.append(heading, scoreLine(row.score), element('div', 'secondary-text', meta), controls, detailsPanel(row, collections, entries));
+  const top = element('div', 'job-top');
+  top.append(heading, scoreLine(row.score));
+  item.append(top, facts, element('div', 'secondary-text', meta), controls, detailsPanel(row, collections, entries));
   return item;
 }
 
@@ -407,7 +411,7 @@ function renderCollections(collections: Collection[]): void {
 }
 
 function bannerButton(label: string, onClick: () => void): HTMLButtonElement {
-  const node = element('button', undefined, label);
+  const node = element('button', 'btn btn-sm', label);
   node.type = 'button';
   node.addEventListener('click', onClick);
   return node;

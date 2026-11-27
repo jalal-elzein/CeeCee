@@ -49,7 +49,7 @@ export function mountDataSection(container: HTMLElement): void {
       Everything CeeCee stores lives in this browser only. A backup file keeps a copy elsewhere, or moves your
       data to another browser. Backups don't include your Groq API key, so they're safe to keep anywhere.
     </p>
-    <button type="button" id="export-backup">Download a backup</button>
+    <button type="button" id="export-backup" class="primary">Download a backup</button>
 
     <h3>Restore from a backup</h3>
     <p class="hint">Restoring replaces everything CeeCee has stored in this browser with the backup's contents.</p>
@@ -62,7 +62,7 @@ export function mountDataSection(container: HTMLElement): void {
         Download a backup of my current data first
       </label>
       <div class="button-row">
-        <button type="button" id="confirm-restore">Replace my data with this backup</button>
+        <button type="button" id="confirm-restore" class="danger">Replace my data with this backup</button>
         <button type="button" id="cancel-restore">Cancel</button>
       </div>
     </div>

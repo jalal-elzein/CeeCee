@@ -83,7 +83,10 @@ function overview(context: JobDetailsContext): HTMLElement {
   add('Work arrangement', job.workArrangement ?? notStated(job, 'the work arrangement'));
   add('Salary', salaryValue(job) ?? (job.llm ? 'Not stated' : notStated(job, 'salary')));
   add('Employment type', job.employmentType);
+  add('Contract', job.contractType);
   add('Seniority', job.seniority);
+  add('Industry', job.industry ?? notStated(job, 'the industry'));
+  add('About the company', job.companySummary ?? notStated(job, 'what the company does'));
   add('Visa sponsorship', visa);
   add('Posted', job.postedDate);
   add('First seen', date(job.firstSeenAt));

@@ -33,6 +33,23 @@ function provider(responses: (Response | Error)[], options: { apiKey?: string; m
 const kindOf = (promise: Promise<unknown>) => promise.then(() => 'resolved', (error: unknown) => (error instanceof LlmError ? error.kind : 'other'));
 
 describe('parsePostingReply', () => {
+  it('reads the contract type, industry and company summary', () => {
+    const parsed = parsePostingReply(
+      JSON.stringify({
+        terms: [],
+        hardRequirements: [],
+        fields: { employmentType: 'Full-time', contractType: 'Permanent', industry: ' Fintech ', companySummary: 'Acme builds payment software for small shops.' },
+      }),
+    );
+    expect(parsed?.fields).toMatchObject({
+      employmentType: 'Full-time',
+      contractType: 'Permanent',
+      industry: 'Fintech',
+      companySummary: 'Acme builds payment software for small shops.',
+    });
+    expect(parsePostingReply(GOOD)?.fields).toMatchObject({ contractType: null, industry: null, companySummary: null });
+  });
+
   it('reads the JSON object even with prose around it', () => {
     expect(parsePostingReply(`Here you go:\n${GOOD}\nHope that helps {}`)?.terms).toEqual(['dbt']);
   });

@@ -68,7 +68,7 @@ export async function mountVocabulary(container: HTMLElement): Promise<void> {
       </select>
       <label for="vocabulary-add-aliases">Other spellings <span class="secondary-text">(optional, comma-separated)</span></label>
       <input id="vocabulary-add-aliases" type="text" autocomplete="off" placeholder="e.g. Lance DB, lancedb" />
-      <button type="submit">Add term</button>
+      <button type="submit" class="primary">Add term</button>
     </form>
     <h3>Groups to review</h3>
     <div id="vocabulary-groups"></div>
