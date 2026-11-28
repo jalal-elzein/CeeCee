@@ -1,0 +1,39 @@
+{
+  "name": "ceecee",
+  "description": "Job-acquisition assistant: extracts, scores, and tracks job postings as you browse.",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox",
+    "compile": "tsc --noEmit",
+    "test": "vitest run",
+    "onet:build": "tsx scripts/onet/build-seed.ts",
+    "postinstall": "wxt prepare",
+    "fixtures:build": "tsx scripts/fixtures/build-markdown.ts"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "dexie": "^4.2.1",
+    "nanoid": "^5.1.6",
+    "turndown": "^7.2.1",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.1",
+    "@types/turndown": "^5.0.6",
+    "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.8",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vite": "^8.1.5",
+    "vitest": "^3.2.4",
+    "web-ext": "^10.5.0",
+    "wxt": "^0.21.3"
+  }
+}

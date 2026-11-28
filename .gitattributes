@@ -1,0 +1,8 @@
+# Text files are stored and checked out with LF on every platform, whatever
+# a contributor's core.autocrlf says. Everything in the repo already uses LF;
+# this stops Windows checkouts converting it to CRLF (and warning about it).
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary

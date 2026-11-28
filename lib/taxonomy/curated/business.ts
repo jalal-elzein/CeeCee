@@ -1,0 +1,68 @@
+import type { CuratedFamily } from './types';
+
+export const analytics: CuratedFamily = {
+  family: 'Analytics and BI',
+  category: 'tool',
+  subtype: 'analytics',
+  entries: [
+    { name: 'Tableau', onet: ['Tableau'], caseSensitive: true },
+    { name: 'Power BI', aliases: ['PowerBI', 'Microsoft Power BI'], onet: ['Microsoft Power BI'] },
+    { name: 'Looker', onet: ['Google Looker Analytics'], caseSensitive: true },
+    { name: 'Looker Studio', aliases: ['Google Data Studio', 'Data Studio'] },
+    { name: 'Qlik', aliases: ['Qlik Sense', 'QlikView'], onet: ['Qlik software', 'Qlik Tech QlikView'] },
+    { name: 'Apache Superset', aliases: ['Superset'], caseSensitive: true },
+    { name: 'Metabase' },
+    { name: 'Jupyter', aliases: ['Jupyter Notebooks', 'JupyterLab'], onet: ['Jupyter Notebook', 'Jupyter software'] },
+    { name: 'Excel', aliases: ['Microsoft Excel', 'MS Excel'], onet: ['Microsoft Excel'], caseSensitive: true },
+    { name: 'Google Sheets', onet: ['Google Sheets'] },
+    { name: 'Alteryx', onet: ['Alteryx software'] },
+    { name: 'Google Analytics', aliases: ['GA4'], onet: ['Google Analytics'] },
+    { name: 'Amplitude', caseSensitive: true },
+    { name: 'Mixpanel' },
+    { name: 'Optimizely' },
+    { name: 'LaunchDarkly' },
+    { name: 'Statsig' },
+    { name: 'GrowthBook' },
+    { name: 'Eppo' },
+  ],
+  groups: [
+    { name: 'BI and dashboarding', members: ['Tableau', 'Power BI', 'Looker', 'Looker Studio', 'Qlik', 'Apache Superset', 'Metabase'] },
+    { name: 'Spreadsheets', members: ['Excel', 'Google Sheets'], contested: 'Finance roles asking for Excel usually mean advanced modelling that Sheets experience may not cover.' },
+    { name: 'Product analytics', members: ['Google Analytics', 'Amplitude', 'Mixpanel'] },
+    {
+      name: 'Experimentation platforms',
+      members: ['Optimizely', 'LaunchDarkly', 'Statsig', 'GrowthBook', 'Eppo'],
+      contested: 'LaunchDarkly is feature flags first; the rest are experimentation first.',
+    },
+  ],
+};
+
+export const workplace: CuratedFamily = {
+  family: 'Workplace and business software',
+  category: 'tool',
+  subtype: 'business software',
+  entries: [
+    { name: 'Jira', aliases: ['Atlassian Jira'], onet: ['Atlassian JIRA'] },
+    { name: 'Asana', onet: ['Asana'] },
+    { name: 'Trello' },
+    { name: 'Monday.com' },
+    { name: 'ClickUp' },
+    { name: 'Confluence', onet: ['Atlassian Confluence'], caseSensitive: true },
+    { name: 'Notion', caseSensitive: true },
+    { name: 'Slack', onet: ['Slack'], caseSensitive: true },
+    { name: 'Microsoft Teams', aliases: ['MS Teams'], onet: ['Microsoft Teams'] },
+    { name: 'Salesforce', onet: ['Salesforce software', 'Salesforce.com Salesforce CRM'] },
+    { name: 'HubSpot' },
+    { name: 'Microsoft Dynamics', aliases: ['Dynamics 365'], onet: ['Microsoft Dynamics', 'Microsoft Dynamics CRM'] },
+    { name: 'SAP', caseSensitive: true },
+    { name: 'Oracle E-Business Suite', aliases: ['Oracle EBS'], onet: ['Oracle E-Business Suite'] },
+    { name: 'NetSuite', onet: ['Oracle NetSuite'] },
+  ],
+  groups: [
+    { name: 'Project tracking', members: ['Jira', 'Asana', 'Trello', 'Monday.com', 'ClickUp'] },
+    { name: 'Team wikis', members: ['Confluence', 'Notion'] },
+    { name: 'Team chat', members: ['Slack', 'Microsoft Teams'] },
+    { name: 'CRM platforms', members: ['Salesforce', 'HubSpot', 'Microsoft Dynamics'], contested: 'Salesforce admin and developer roles are specialist and rarely accept the others.' },
+    { name: 'ERP systems', members: ['SAP', 'Oracle E-Business Suite', 'NetSuite', 'Microsoft Dynamics'], contested: 'ERP implementations are deep specialisms; substitution is weaker here than anywhere else in the seed.' },
+  ],
+};

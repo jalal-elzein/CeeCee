@@ -1,0 +1,249 @@
+/* The popup: layout only. Colours, pills, buttons and rings come from lib/ui/theme.css. */
+
+body {
+  width: 380px;
+  background: var(--surface);
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem 1.1rem;
+}
+
+.app-header {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.theme-toggle {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.9rem;
+}
+
+/* Before extracting: one big round button */
+
+.start-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem 0 1rem;
+  text-align: center;
+}
+
+.start-text {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.extract-button {
+  padding: 0.8rem 2.2rem;
+  font-size: 1rem;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.status {
+  text-align: center;
+}
+
+/* The job card */
+
+.result-view {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.job-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.job-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.job-company {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.job-facts {
+  gap: 0.3rem;
+}
+
+.tracking-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.section-title,
+.group-title {
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Rings */
+
+.score-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.score-summary .notice {
+  align-self: stretch;
+}
+
+.score-rings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+}
+
+.score-ring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.ring-caption {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.verdict {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+/* About the company */
+
+.about-company {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.industry {
+  font-weight: 600;
+}
+
+.company-summary {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Matched / equivalent / missing */
+
+.match-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.match-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.legend {
+  font-size: 0.78rem;
+}
+
+.card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+/* Ask about this job */
+
+.ask-view {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.back-button {
+  margin-left: -0.6rem;
+}
+
+#ask-section {
+  width: 100%;
+}
+
+.ask-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.ask-heading {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.ask-panel textarea {
+  width: 100%;
+  font-size: 0.88rem;
+}
+
+.ask-limit {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.ask-limit input {
+  width: 5.5rem;
+  padding: 0.35rem 0.6rem;
+}
+
+.ask-limit select {
+  padding: 0.35rem 0.5rem;
+}
+
+.ask-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.ask-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ask-actions .btn {
+  flex: 1;
+}
+
+#ask-count.over-limit {
+  color: var(--bad);
+}
