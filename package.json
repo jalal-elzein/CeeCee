@@ -2,7 +2,7 @@
   "name": "ceecee",
   "description": "Job-acquisition assistant: extracts, scores, and tracks job postings as you browse.",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "wxt",

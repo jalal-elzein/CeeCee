@@ -60,6 +60,16 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     <section id="data" class="card settings-section" aria-labelledby="data-heading"></section>
     </div>
     </div>
+
+    <footer class="attribution">
+      <p>
+        CeeCee includes information from the O*NET 31.0 Database by the U.S. Department of Labor, Employment and
+        Training Administration (USDOL/ETA), used under the
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> license.
+        CeeCee has modified all or some of this information. USDOL/ETA has not approved, endorsed, or tested these
+        modifications, and does not guarantee the accuracy of this product.
+      </p>
+    </footer>
   </main>
 `;
 

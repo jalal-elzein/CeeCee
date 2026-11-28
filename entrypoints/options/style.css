@@ -377,3 +377,11 @@ input[type='file']::file-selector-button {
   color: var(--text);
   cursor: pointer;
 }
+
+/* O*NET attribution (CC BY 4.0) */
+
+.attribution {
+  max-width: 70ch;
+  font-size: 0.78rem;
+  color: var(--faint);
+}

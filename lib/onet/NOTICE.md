@@ -35,8 +35,7 @@ This license, and this notice, cover only the three source tables above. It
 does not cover O*NET's Career Exploration Tools or other onetcenter.org
 website content, both under separate licenses — neither is used here.
 
-## Outstanding
+## Where it is shown
 
-This notice isn't yet surfaced anywhere in the extension's UI (e.g. an
-options-page "About" section) — it only exists as this file for now. It
-should be before the extension ships anywhere.
+Resolved in 1.0.0: the attribution is shown at the bottom of the Settings
+page.

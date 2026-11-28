@@ -80,8 +80,6 @@ vocabularies.
 
 - Removing a target job doesn't remove the tools it seeded (by design — the
   taxonomy only grows — but not yet explained anywhere in the UI)
-- The NOTICE.md attribution isn't surfaced anywhere in the extension itself
-  yet (see NOTICE.md's own "Outstanding" note)
 - O*NET licence/attribution requirements are satisfied for the data itself;
   update cadence for future O*NET releases is still an open question from
   the design doc
