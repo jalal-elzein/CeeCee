@@ -22,8 +22,8 @@ npm run build           # Chrome build in .output/chrome-mv3/
 The build is [WXT](https://wxt.dev) with Vite; no environment variables or
 network access are needed beyond `npm ci`.
 
-`public/onet/seed.json` is generated from the O*NET 31.0 database by
-`scripts/onet/build-seed.ts` and committed, so building doesn't need the raw
+`public/onet/seed.json.gz` is generated (gzipped JSON) from the O*NET 31.0
+database by `scripts/onet/build-seed.ts` and committed, so building doesn't need the raw
 O*NET exports. See [lib/onet/README.md](lib/onet/README.md) to rebuild it, and
 [lib/onet/NOTICE.md](lib/onet/NOTICE.md) for the CC BY 4.0 attribution.
 

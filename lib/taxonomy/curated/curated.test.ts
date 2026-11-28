@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildTermMatcher, termMatchKey } from '@/lib/extraction/term-matching';
@@ -11,7 +12,7 @@ import { curatedEntries, curatedEntryId, curatedGroupId, curatedGroups } from '.
 const entries = curatedEntries();
 const groups = curatedGroups();
 const byName = new Map(entries.map((entry) => [entry.name, entry]));
-const onetSeed: OnetSeed = JSON.parse(readFileSync(join(__dirname, '../../../public/onet/seed.json'), 'utf8'));
+const onetSeed: OnetSeed = JSON.parse(gunzipSync(readFileSync(join(__dirname, '../../../public/onet/seed.json.gz'))).toString('utf8'));
 
 /** Every surface form an entry can be matched by. */
 const surfaces = (entry: (typeof entries)[number]) => [entry.name, ...entry.aliases, ...entry.onet];

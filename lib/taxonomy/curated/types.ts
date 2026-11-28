@@ -24,7 +24,7 @@ export interface CuratedEntry {
   /**
    * O*NET tool names that are this same entry. When seeding, the O*NET entry
    * is merged into this one rather than kept alongside it, and these names
-   * also match as aliases. Must match `public/onet/seed.json` exactly.
+   * also match as aliases. Must match the O*NET seed (`public/onet/seed.json.gz`) exactly.
    */
   onet?: string[];
   /**

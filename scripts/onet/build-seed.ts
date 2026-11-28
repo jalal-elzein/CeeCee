@@ -1,7 +1,7 @@
 // Build-time only — never runs in the browser. Reads the raw O*NET 31.0
 // table exports checked into lib/onet/*.json and produces the deduplicated,
 // occupation-indexed seed asset the extension bundles at
-// lib/onet/data/seed.json. Rerun (`npm run onet:build`) whenever the source
+// public/onet/seed.json.gz. Rerun (`npm run onet:build`) whenever the source
 // files are refreshed to a new O*NET release; the output is regenerated
 // from scratch each time, never hand-edited.
 //
@@ -12,6 +12,7 @@
 // promotion pipeline instead — same as Method and Credential already were.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DemandSignal, OnetSeed, SeedOccupation, SeedTitleIndexEntry, SeedTool } from '../../lib/onet/types';
@@ -21,7 +22,9 @@ const ONET_DIR = join(HERE, '../../lib/onet');
 // public/ is WXT's static-asset directory: anything here is copied verbatim
 // into the built extension and reachable at runtime via
 // browser.runtime.getURL() — see lib/onet/loader.ts.
-const OUTPUT_PATH = join(HERE, '../../public/onet/seed.json');
+// Gzipped: the JSON is 5.6 MB, over the 4 MB addons.mozilla.org's validator
+// will parse, and 0.7 MB compressed. The loader decompresses it.
+const OUTPUT_PATH = join(HERE, '../../public/onet/seed.json.gz');
 
 const ONET_VERSION = '31.0';
 
@@ -192,7 +195,8 @@ function main() {
   };
 
   mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
-  writeFileSync(OUTPUT_PATH, JSON.stringify(seed));
+  // No timestamp in the gzip header, so an unchanged seed rebuilds byte for byte.
+  writeFileSync(OUTPUT_PATH, gzipSync(JSON.stringify(seed), { level: 9 }));
 
   console.log(`Software Skills: ${softwareSkillsRows.length} rows -> ${tools.length} unique tools`);
   console.log(`Occupations: ${occupations.length}`);

@@ -26,7 +26,7 @@ web-ext.config.ts
 *.sw?
 
 # Raw O*NET exports: large, downloadable, only needed to regenerate
-# public/onet/seed.json. See lib/onet/README.md.
+# public/onet/seed.json.gz. See lib/onet/README.md.
 lib/onet/*.json
 
 # Raw page captures: contain personal data from a logged-in session.

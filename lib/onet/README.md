@@ -10,9 +10,11 @@ Source data for the Tool category (design doc, "Seeding from O*NET"). See
 - `loader.ts` — runtime fetch of the bundled seed via
   `browser.runtime.getURL`
 
-The processed seed (`public/onet/seed.json`) **is** committed — the extension
+The processed seed (`public/onet/seed.json.gz`) **is** committed — the extension
 needs it to build, and you don't need the raw data below unless you're
-regenerating it.
+regenerating it. It's gzipped JSON: uncompressed it's 5.6 MB, over the 4 MB
+that addons.mozilla.org's validator will parse ("File is too large to parse").
+`zcat public/onet/seed.json.gz` shows it.
 
 ## Raw O*NET data is not in the repository
 
@@ -41,7 +43,7 @@ yourself when you need to.
    ```
 
    This runs `scripts/onet/build-seed.ts`, which reads the three files above
-   and writes `public/onet/seed.json` (`public/` is WXT's static-asset
+   and writes `public/onet/seed.json.gz` (`public/` is WXT's static-asset
    directory, so that's what ships inside the extension). It logs the row
    and dedupe counts — for 31.0: 31,821 Software Skills rows → 8,753 unique
    tools, 1,016 occupations, 59,589 title index entries.

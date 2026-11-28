@@ -19,7 +19,7 @@ Source tables (O*NET 31.0, JSON format, from https://www.onetcenter.org/database
 - **Software Skills** — workplace tool/technology examples per occupation, including the Hot Technology and In Demand flags
 - **Job Titles** — alternate/lay occupational titles per O*NET-SOC code
 
-Changes made (`scripts/onet/build-seed.ts`, output at `public/onet/seed.json`):
+Changes made (`scripts/onet/build-seed.ts`, output at `public/onet/seed.json.gz`):
 
 - Deduplicated ~31,800 (occupation, tool) rows in Software Skills down to one
   entry per unique tool name, merging its Hot Technology / In Demand flags
