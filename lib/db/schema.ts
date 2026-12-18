@@ -66,8 +66,22 @@ export interface LlmFields {
   ir35?: Ir35Status | null;
   /** Absent on reads made before it was asked for. */
   contractLength?: ContractLength | null;
+  /** Absent on reads made before it was asked for. */
+  clearanceEligibility?: ClearanceEligibility | null;
   /** `text` appears verbatim in the posting; the numbers are the model's reading of it. */
   salary: { text: string; min: number | null; max: number | null; currency: string | null } | null;
+}
+
+/**
+ * The posting asks that candidates be eligible for, or able to obtain, a
+ * clearance, without requiring one already held: mostly a matter of
+ * nationality and residency, so it's shown, not scored.
+ */
+export interface ClearanceEligibility {
+  /** "SC", "DV"… when the posting names one. */
+  level: string | null;
+  /** The posting's own words; must appear verbatim, like visa sponsorship's. */
+  evidence: string;
 }
 
 /**
@@ -194,6 +208,8 @@ export interface JobRecord {
   ir35?: Ir35Status;
   /** From the full read. */
   contractLength?: ContractLength;
+  /** From the full read: the posting asks for eligibility for a clearance, not one already held. */
+  clearanceEligibility?: ClearanceEligibility;
   salaryRange?: { min?: number; max?: number; currency?: string };
   /** The salary as the posting wrote it. */
   salaryText?: string;
@@ -313,7 +329,15 @@ export interface TermRequirementResult {
 }
 
 /** Three outcomes plus "can't tell" (design doc, "Three outcomes per requirement, not two"). */
-export type HardRequirementOutcome = 'fail' | 'pass' | 'exceeds' | 'unevaluated';
+/**
+ * - `fail`: below a stated minimum; fails the verdict.
+ * - `pass`: meets the minimum (and there's no preferred level, or it isn't met).
+ * - `exceeds`: meets the preferred level.
+ * - `short`: nothing is required, and the preferred level isn't met: a
+ *   nice-to-have the user lacks, which never gates.
+ * - `unevaluated`: the profile doesn't say, so it can't be judged.
+ */
+export type HardRequirementOutcome = 'fail' | 'pass' | 'exceeds' | 'short' | 'unevaluated';
 
 export interface HardRequirementResult {
   dimension: HardRequirementDimension;
@@ -435,8 +459,14 @@ export interface UserProfile {
   fieldsOfStudy: string[];
   /** Global total only — per-skill years aren't collected yet (design doc, "Scoped YOE is stored but does not gate"). */
   yearsOfExperience?: number;
-  /** A set, not a ladder: clearances aren't reliably ordinal across jurisdictions. */
+  /** Levels within a country's scheme (design doc, "Clearances are levels within a country"). */
   clearances: string[];
+  /**
+   * The user said they hold no security clearance, so a required clearance
+   * fails rather than going unchecked. An empty `clearances` alone means
+   * "not provided".
+   */
+  holdsNoClearance?: boolean;
   /** Drives taxonomy seeding (design doc, "Seeding from O*NET"). Stored with occupation codes, since that's what seeding keys on. */
   targetJobs: TargetJob[];
   targetIndustries: string[];

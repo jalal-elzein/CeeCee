@@ -239,6 +239,7 @@ export function mergeExtraction(input: MergeInput): JobRecordDraft {
   const visaSponsorship = visa && locateAll(ruleBased.rawDescription, visa.evidence).length > 0 ? visa : undefined;
   // IR35 the same way; when the full read has nothing grounded, CeeCee's own rule reads the standard phrasings.
   const llmIr35 = llm?.fields.ir35 ?? null;
+  const eligibility = llm?.fields.clearanceEligibility ?? null;
   const ir35 = (llmIr35 && locateAll(ruleBased.rawDescription, llmIr35.evidence).length > 0 ? llmIr35 : null) ?? detectIr35(ruleBased.rawDescription);
   const merged: JobRecordDraft = {
     ...ruleBased,
@@ -255,6 +256,7 @@ export function mergeExtraction(input: MergeInput): JobRecordDraft {
     visaSponsorship,
     ir35: ir35 ?? undefined,
     contractLength: llm?.fields.contractLength ?? undefined,
+    clearanceEligibility: eligibility && locateAll(ruleBased.rawDescription, eligibility.evidence).length > 0 ? eligibility : undefined,
     salaryText: salary?.text,
     salaryRange: salaryRangeOf(salary),
     hardRequirements: requirements,

@@ -72,6 +72,7 @@ export function postingContextOf(record: JobRecordDraft): PostingContext {
     ['Contract', record.contractType],
     ['Contract length', record.contractLength?.text],
     ['IR35', record.ir35 && `${record.ir35.status} IR35`],
+    ['Clearance eligibility', record.clearanceEligibility && (record.clearanceEligibility.level ? `must be eligible for ${record.clearanceEligibility.level}` : 'must be eligible for clearance')],
     ['Seniority', record.seniority],
     ['Industry', record.industry],
     ['About the company', record.companySummary],

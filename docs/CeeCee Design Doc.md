@@ -280,19 +280,23 @@ Hard requirements gate the application verdict, so the comparison has to be spec
 | "Master's preferred" | null | master |
 | (nothing stated) | null | null |
 
-A null minimum passes automatically, so "an absent requirement passes" and "a preferred requirement never gates the verdict" both fall out of the data model rather than depending on remembering to check which section the text came from. Segmentation still helps extraction *find* these, but it is no longer load-bearing for correctness.
+A null minimum never gates, so "a preferred requirement never gates the verdict" falls out of the data model rather than depending on remembering to check which section the text came from. Not gating isn't the same as being met, though: a preferred-only requirement the user doesn't meet is "short", shown with what's missing, and one the profile doesn't speak to is unevaluated, never passed. (Treating "doesn't gate" as "pass" once showed a preferred SC clearance as matched for someone who'd said nothing about clearances.) Segmentation still helps extraction *find* these, but it is no longer load-bearing for correctness.
 
-**Three outcomes per requirement, not two:**
+**Four outcomes per requirement, plus "can't tell":**
 
 | Comparison | Result |
 | --- | --- |
 | Below minimum | Fail — gates the verdict |
-| At or above minimum, below preferred | Pass |
+| At or above minimum, below preferred (or no preferred) | Pass |
 | At or above preferred | Pass, exceeds |
+| No minimum, below preferred | Short — a nice-to-have the user lacks; shown as missing, never gates |
+| The profile doesn't say | Unevaluated |
 
 The verdict only ever consults the first row. The third feeds the UI ("meets all requirements, exceeds preferred on 2 of 3") and gives the Phase 3 retrospective a sharper variable than a binary.
 
-**Two comparison mechanisms.** *Ordinal* dimensions (YOE, education) compare on a scale; education uses a fixed ladder of `none < high_school < associate < bachelor < master < doctorate`. *Set membership* dimensions (certifications, clearances) are held or not held — minimum is a required set, preferred a nice-to-have set. Clearances look ordinal but are not reliably so across jurisdictions, so they are treated as sets.
+**Two comparison mechanisms.** *Ordinal* dimensions (YOE, education) compare on a scale; education uses a fixed ladder of `none < high_school < associate < bachelor < master < doctorate`. *Set membership* dimensions (certifications, clearances) are held or not held — minimum is a required set, preferred a nice-to-have set.
+
+**Clearances are levels within a country.** A clearance requirement is a set, but each member is compared by level within its scheme: UK (BPSS < CTC < SC < eSC < DV < eDV), US (Public Trust < Confidential < Secret < Top Secret < TS/SCI), NATO (Restricted < Confidential < Secret < COSMIC Top Secret) and UK police vetting (NPPV1–3). Holding a higher level meets a lower one (DV meets SC); across schemes nothing compares, and a name outside them is compared as a name. Names are normalized by level on the way in ("Security Check (SC) clearance" → SC). Two more rules keep clearance honest. A clearance the candidate must *hold* is a hard requirement; one the posting only asks them to be *eligible for* (mostly a matter of nationality and residency) is recorded separately as clearance eligibility, shown as a warning pill and never scored. And because an empty clearances field means "not provided", the profile has an explicit "I don't hold any security clearance": with it, a required clearance fails the verdict and a preferred one is short, instead of both going unchecked.
 
 **Degree level and field of study are separate.** "BSc in Computer Science" is an ordinal level plus a Domain term. The level gates the verdict; the field flows through normal taxonomy matching into the match score. Conflating them produces false fails for people with the right level in an adjacent field.
 

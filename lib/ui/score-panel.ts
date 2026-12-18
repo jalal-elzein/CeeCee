@@ -202,7 +202,8 @@ export function renderMatchGroups(record: JobRecordDraft, score: Score | null): 
     const pill: PillSpec = { text: describeHardRequirement(requirement), detail: null, optional: requirement.minimum === null, title: requirement.evidence ?? null };
     if (outcome === 'pass') groups.matched.unshift(pill);
     else if (outcome === 'exceeds') groups.matched.unshift({ ...pill, detail: 'exceeds' });
-    else if (outcome === 'fail') groups.missing.unshift(pill);
+    // "Short" is a preferred level the user lacks: missing, though it doesn't gate.
+    else if (outcome === 'fail' || outcome === 'short') groups.missing.unshift(pill);
     else unchecked.push(pill.text);
   });
 

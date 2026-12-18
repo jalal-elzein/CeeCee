@@ -33,6 +33,20 @@ function provider(responses: (Response | Error)[], options: { apiKey?: string; m
 const kindOf = (promise: Promise<unknown>) => promise.then(() => 'resolved', (error: unknown) => (error instanceof LlmError ? error.kind : 'other'));
 
 describe('parsePostingReply', () => {
+  it('names clearances by level, and keeps eligibility for one apart from holding one', () => {
+    const parsed = parsePostingReply(
+      JSON.stringify({
+        terms: [],
+        hardRequirements: [{ dimension: 'clearance', minimum: ['Security Check (SC) clearance', 'SC'], preferred: ['Developed Vetting'], evidence: 'SC clearance' }],
+        fields: { clearanceEligibility: { level: 'security check', evidence: 'Must be eligible for SC clearance' } },
+      }),
+    );
+    expect(parsed?.hardRequirements).toEqual([{ dimension: 'clearance', minimum: ['SC'], preferred: ['DV'], evidence: 'SC clearance' }]);
+    expect(parsed?.fields.clearanceEligibility).toEqual({ level: 'SC', evidence: 'Must be eligible for SC clearance' });
+    const noEvidence = parsePostingReply(JSON.stringify({ terms: [], hardRequirements: [], fields: { clearanceEligibility: { level: 'SC' } } }));
+    expect(noEvidence?.fields.clearanceEligibility).toBeNull();
+  });
+
   it('reads IR35 and the contract length, dropping malformed ones', () => {
     const parse = (fields: object) => parsePostingReply(JSON.stringify({ terms: [], hardRequirements: [], fields }))?.fields;
     expect(parse({ ir35: { status: 'Outside', evidence: 'Outside IR35' }, contractLength: { text: '6-month contract', months: '6' } })).toMatchObject({

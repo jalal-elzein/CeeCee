@@ -171,6 +171,14 @@ describe('mergeExtraction: fields', () => {
     expect(mergeExtraction({ ruleBased: outside, llm: llm({ fields: noFields }), resolve }).ir35).toEqual(expected);
   });
 
+  it('keeps clearance eligibility only when its evidence is in the posting', () => {
+    expect(merge(llm({ fields: { ...noFields, clearanceEligibility: { level: 'SC', evidence: 'We build data platforms' } } })).clearanceEligibility).toEqual({
+      level: 'SC',
+      evidence: 'We build data platforms',
+    });
+    expect(merge(llm({ fields: { ...noFields, clearanceEligibility: { level: 'SC', evidence: 'Must be SC eligible' } } })).clearanceEligibility).toBeUndefined();
+  });
+
   it('takes the contract length from the LLM', () => {
     const length = { text: '6 month contract', months: 6 };
     expect(merge(llm({ fields: { ...noFields, contractLength: length } })).contractLength).toEqual(length);

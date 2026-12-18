@@ -115,6 +115,10 @@ function overview(context: JobDetailsContext): HTMLElement {
   add('Industry', job.industry ?? notStated(job, 'the industry'));
   add('About the company', job.companySummary ?? notStated(job, 'what the company does'));
   add('Visa sponsorship', visa);
+  if (job.clearanceEligibility) {
+    const { level, evidence } = job.clearanceEligibility;
+    add('Clearance eligibility', `${level ? `Eligible for ${level}` : 'Eligible for clearance'} (“${evidence}”)`);
+  }
   add('Posted', job.postedDate);
   add('First seen', date(job.firstSeenAt));
   add('Last read', date(job.extractionTimestamp));

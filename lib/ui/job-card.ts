@@ -79,7 +79,8 @@ type FactFields =
   | 'location'
   | 'salaryText'
   | 'visaSponsorship'
-  | 'ir35';
+  | 'ir35'
+  | 'clearanceEligibility';
 
 /** The job's facts as pills: the kind of role first, then pay, IR35 and sponsorship, which stand out. */
 export function factPills(record: Pick<JobRecordDraft, FactFields>): HTMLElement[] {
@@ -107,6 +108,12 @@ export function factPills(record: Pick<JobRecordDraft, FactFields>): HTMLElement
     const visa = element('li', `pill ${offered ? 'pill-good' : 'pill-bad'}`, offered ? 'Visa sponsorship' : 'No visa sponsorship');
     visa.title = record.visaSponsorship.evidence;
     money.append(visa);
+  }
+  if (record.clearanceEligibility) {
+    const level = record.clearanceEligibility.level;
+    const eligible = element('li', 'pill pill-warn', level ? `Must be eligible for ${level} clearance` : 'Must be eligible for clearance');
+    eligible.title = record.clearanceEligibility.evidence;
+    money.append(eligible);
   }
   return [role, money].filter((list) => list.childElementCount > 0);
 }
