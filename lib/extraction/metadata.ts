@@ -1,6 +1,9 @@
+import type { StructuredJob } from './structured-data';
+
 /**
- * Best-effort job metadata without a model call: page title, the text above
- * the posting, and the URL. Every field is allowed to come back null — the
+ * Best-effort job metadata without a model call: the page's structured
+ * JobPosting when it has one, then the page title, the text above the
+ * posting, and the URL. Every field is allowed to come back null — the
  * LLM pass fills the gaps, and low confidence is shown on the card rather
  * than hidden (design doc, "partial extraction is never written as though
  * complete").
@@ -14,6 +17,8 @@ export interface PageMetadataInput {
   head: string;
   /** Used to turn "2 hours ago" into a date. */
   extractedAt: number;
+  /** The page's schema.org JobPosting: the site's own statement, preferred to anything parsed. */
+  structured?: StructuredJob | null;
 }
 
 export interface JobMetadata {
@@ -27,7 +32,7 @@ export interface JobMetadata {
 
 /** Site names that trail a page title; dropped so they're never read as the company. */
 const SITE_SUFFIXES =
-  /^(linkedin|indeed(\.com)?|glassdoor|greenhouse|lever|workday|ziprecruiter|monster|totaljobs|reed(\.co\.uk)?|seek|welcome to the jungle|otta|hacker news)$/i;
+  /^(linkedin|indeed(\.com)?|glassdoor|greenhouse|lever|workday|ziprecruiter|monster|totaljobs|reed(\.co\.uk)?|seek|welcome to the jungle|otta|hacker news|jobright(\.ai)?)$/i;
 
 const PLATFORMS: [RegExp, string][] = [
   [/(^|\.)linkedin\.com$/i, 'linkedin'],
@@ -38,6 +43,7 @@ const PLATFORMS: [RegExp, string][] = [
   [/(^|\.)ashbyhq\.com$/i, 'ashby'],
   [/(^|\.)workable\.com$/i, 'workable'],
   [/(^|\.)myworkdayjobs\.com$/i, 'workday'],
+  [/(^|\.)jobright\.ai$/i, 'jobright'],
 ];
 
 export function detectPlatform(url: string): string {
@@ -49,11 +55,16 @@ export function detectPlatform(url: string): string {
   }
 }
 
-/** The parts of a "Role | Company | Site" title, without the site's name or a "(3)" unread-count prefix. */
+/**
+ * The parts of a "Role | Company | Site" title, without the site's name or
+ * a "(3)" unread-count prefix. "Role @ Company" (Jobright's form) is the
+ * same split: an "@" between spaces only ever means "at".
+ */
 function titleParts(text: string | null): string[] {
   return (text ?? '')
     .replace(/^\(\d+\)\s*/, '')
     .split(/\s+\|\s+/)
+    .flatMap((part, index) => (index === 0 ? part.split(/\s+@\s+/) : [part]))
     .map((part) => part.trim())
     .filter((part) => part && !SITE_SUFFIXES.test(part));
 }
@@ -118,13 +129,13 @@ export function parseLocation(head: string): string | null {
   return null;
 }
 
-export function parseJobMetadata({ url, pageTitle, articleTitle, head, extractedAt }: PageMetadataInput): JobMetadata {
+export function parseJobMetadata({ url, pageTitle, articleTitle, head, extractedAt, structured = null }: PageMetadataInput): JobMetadata {
   const { title, company } = parseTitleAndCompany(pageTitle, articleTitle);
   return {
-    title,
-    company,
-    location: parseLocation(head),
-    postedDate: parsePostedDate(head, extractedAt),
+    title: structured?.title ?? title,
+    company: structured?.company ?? company,
+    location: structured?.location ?? parseLocation(head),
+    postedDate: structured?.postedDate ?? parsePostedDate(head, extractedAt),
     sourcePlatform: detectPlatform(url),
   };
 }

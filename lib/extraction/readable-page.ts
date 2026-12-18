@@ -1,5 +1,7 @@
 import { Readability } from '@mozilla/readability';
 import TurndownService from 'turndown';
+import { withoutPersonalContent, withoutPersonalLines } from './personal-content';
+import { structuredJobFrom, type StructuredJob } from './structured-data';
 
 /**
  * Turns the page the user is looking at into markdown, site-agnostically
@@ -14,6 +16,15 @@ export interface ReadablePage {
   articleTitle: string | null;
   siteName: string | null;
   markdown: string;
+  /**
+   * The visible text of the block around the page's main heading, where
+   * boards list the job's facts (location, hours, hybrid, seniority, pay).
+   * Readability drops it as navigation-like, so it's read separately.
+   * Absent on pages read before it existed.
+   */
+  header?: string | null;
+  /** The page's schema.org JobPosting, if it has one. Absent on pages read before it existed. */
+  structured?: StructuredJob | null;
 }
 
 export function createTurndown(): TurndownService {
@@ -26,12 +37,40 @@ export function createTurndown(): TurndownService {
   return turndown;
 }
 
+/** Long enough for a title, company and a row of facts; short enough to stop before the posting or a sidebar. */
+const HEADER_MAX_CHARS = 700;
+
+function visibleText(element: Element): string {
+  const raw = (element as HTMLElement).innerText ?? element.textContent ?? '';
+  return raw.replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+}
+
+/**
+ * The page's main heading and what sits around it: climbs from the first
+ * non-empty <h1> while the enclosing block stays header-sized. A page with
+ * no <h1> has no header, and the rest of the pipeline works as before.
+ */
+export function readHeader(document: Document): string | null {
+  const heading = [...document.querySelectorAll('h1')].find((element) => visibleText(element));
+  if (!heading) return null;
+  let block: Element = heading;
+  while (block.parentElement && block.parentElement !== document.body && visibleText(block.parentElement).length <= HEADER_MAX_CHARS) {
+    block = block.parentElement;
+  }
+  return withoutPersonalLines(visibleText(block)).trim() || null;
+}
+
 /**
  * Readability mutates the document it parses, so it always gets a clone —
  * otherwise it would visibly dismantle the page the user is reading.
  * Returns null when there's no article-like content to extract.
  */
 export function readPage(document: Document, url: string): ReadablePage | null {
+  // Read before Readability runs: it works on a clone, but the header and
+  // the JSON-LD are read from the page as the user sees it.
+  const header = readHeader(document);
+  const structured = structuredJobFrom([...document.querySelectorAll('script[type="application/ld+json"]')].map((script) => script.textContent ?? ''));
+
   const article = new Readability(document.cloneNode(true) as Document).parse();
   if (!article?.content) return null;
 
@@ -40,6 +79,9 @@ export function readPage(document: Document, url: string): ReadablePage | null {
     pageTitle: document.title,
     articleTitle: article.title ?? null,
     siteName: article.siteName ?? null,
-    markdown: createTurndown().turndown(article.content).trim(),
+    // What the board says about the reader (their network, its match analysis of them) is never part of the posting.
+    markdown: withoutPersonalContent(createTurndown().turndown(article.content).trim()),
+    header,
+    structured,
   };
 }

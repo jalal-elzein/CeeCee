@@ -110,6 +110,11 @@ export interface PageFields {
   company: string | null;
   location: string | null;
   postedDate: string | null;
+  /** From the page's structured JobPosting, when it states them. Absent on jobs read before CeeCee read structured data. */
+  employmentType?: string | null;
+  contractType?: string | null;
+  workArrangement?: WorkArrangement | null;
+  salary?: { text: string; min: number | null; max: number | null; currency: string | null } | null;
 }
 
 export interface JobSection {

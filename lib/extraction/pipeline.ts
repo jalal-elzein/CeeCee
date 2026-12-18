@@ -63,13 +63,22 @@ export function scoreConfidence(draft: {
 
 export function buildJobRecord({ page, entries, extractedAt = Date.now() }: BuildJobRecordInput): JobRecordDraft {
   const { description, descriptionOffset, sections, head } = segmentPosting(page.markdown);
+  const structured = page.structured ?? null;
   const metadata = parseJobMetadata({
     url: page.url,
     pageTitle: page.pageTitle,
     articleTitle: page.articleTitle,
     head,
     extractedAt,
+    structured,
   });
+  // Facts only the structured data states without a model; the full read fills the rest.
+  const stated = {
+    employmentType: structured?.employmentType ?? null,
+    contractType: structured?.contractType ?? null,
+    workArrangement: structured?.workArrangement ?? null,
+    salary: structured?.salary ?? null,
+  };
 
   // Offsets are rebased onto the description, which is what gets stored.
   const jobSections: JobSection[] = sections.map((section) => ({
@@ -88,6 +97,11 @@ export function buildJobRecord({ page, entries, extractedAt = Date.now() }: Buil
     sourceUrl: page.url,
     sourcePlatform: metadata.sourcePlatform,
     postedDate: metadata.postedDate ?? undefined,
+    employmentType: stated.employmentType ?? undefined,
+    contractType: stated.contractType ?? undefined,
+    workArrangement: stated.workArrangement ?? undefined,
+    salaryText: stated.salary?.text,
+    salaryRange: salaryRangeOf(stated.salary),
     rawDescription: description,
     sections: jobSections,
     hardRequirements: [],
@@ -96,10 +110,20 @@ export function buildJobRecord({ page, entries, extractedAt = Date.now() }: Buil
     extractionConfidence: 0,
     extractionTimestamp: extractedAt,
     firstSeenAt: extractedAt,
-    pageFields: { title: metadata.title, company: metadata.company, location: metadata.location, postedDate: metadata.postedDate },
+    pageFields: { title: metadata.title, company: metadata.company, location: metadata.location, postedDate: metadata.postedDate, ...stated },
   };
 
   return { ...draft, extractionConfidence: scoreConfidence({ ...draft, location: metadata.location }) };
+}
+
+/** A salary's numbers as stored, leaving out the parts it doesn't state. */
+export function salaryRangeOf(salary: { min: number | null; max: number | null; currency: string | null } | null | undefined): JobRecordDraft['salaryRange'] {
+  if (!salary) return undefined;
+  return {
+    ...(salary.min !== null && { min: salary.min }),
+    ...(salary.max !== null && { max: salary.max }),
+    ...(salary.currency !== null && { currency: salary.currency }),
+  };
 }
 
 /**

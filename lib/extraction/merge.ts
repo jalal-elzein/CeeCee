@@ -10,6 +10,7 @@ import {
   type PageFields,
 } from '@/lib/db';
 import { detectIr35 } from './ir35';
+import { salaryRangeOf } from './pipeline';
 import { isTermBearing, resolvedEntryIdsOf, scoreConfidence, termSectionOf, type JobRecordDraft } from './pipeline';
 
 /**
@@ -230,7 +231,8 @@ export function mergeExtraction(input: MergeInput): JobRecordDraft {
   const { terms, ungrounded: ungroundedTerms } = mergeTerms(input);
   const { requirements, ungrounded: ungroundedRequirements } = mergeHardRequirements(ruleBased, llm);
 
-  const salary = llm?.fields.salary ?? null;
+  // The page's structured data is the site's own statement, so it comes before the full read's reading.
+  const salary = page.salary ?? llm?.fields.salary ?? null;
   // Like a hard requirement, visa sponsorship stands only if its evidence is in the posting.
   const visa = llm?.fields.visaSponsorship ?? null;
   const visaSponsorship = visa && locateAll(ruleBased.rawDescription, visa.evidence).length > 0 ? visa : undefined;
@@ -243,23 +245,17 @@ export function mergeExtraction(input: MergeInput): JobRecordDraft {
     company,
     location: location ?? undefined,
     postedDate: page.postedDate ?? undefined,
-    employmentType: llm?.fields.employmentType ?? undefined,
+    employmentType: page.employmentType ?? llm?.fields.employmentType ?? undefined,
     seniority: llm?.fields.seniority ?? undefined,
-    contractType: llm?.fields.contractType ?? undefined,
+    contractType: page.contractType ?? llm?.fields.contractType ?? undefined,
     industry: llm?.fields.industry ?? undefined,
     companySummary: llm?.fields.companySummary ?? undefined,
-    workArrangement: llm?.fields.workArrangement ?? undefined,
+    workArrangement: page.workArrangement ?? llm?.fields.workArrangement ?? undefined,
     visaSponsorship,
     ir35: ir35 ?? undefined,
     contractLength: llm?.fields.contractLength ?? undefined,
     salaryText: salary?.text,
-    salaryRange: salary
-      ? {
-          ...(salary.min !== null && { min: salary.min }),
-          ...(salary.max !== null && { max: salary.max }),
-          ...(salary.currency !== null && { currency: salary.currency }),
-        }
-      : undefined,
+    salaryRange: salaryRangeOf(salary),
     hardRequirements: requirements,
     extractedTerms: terms,
     resolvedEntryIds: resolvedEntryIdsOf(terms),

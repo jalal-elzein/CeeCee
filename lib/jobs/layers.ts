@@ -1,4 +1,5 @@
 import { nanoid } from 'nanoid';
+import { salaryRangeOf } from '@/lib/extraction/pipeline';
 import { db, type JobRecord, type LlmExtraction, type TaxonomyEntry } from '@/lib/db';
 import { mergeExtraction, pageFieldsOf } from '@/lib/extraction/merge';
 import { matchSectionTerms, resolvedEntryIdsOf, type JobRecordDraft } from '@/lib/extraction/pipeline';
@@ -46,17 +47,17 @@ export function ruleBasedLayer<T extends JobRecordDraft>(job: T, activeEntries: 
     company: page.company,
     location: page.location ?? undefined,
     postedDate: page.postedDate ?? undefined,
-    employmentType: undefined,
+    employmentType: page.employmentType ?? undefined,
     seniority: undefined,
-    contractType: undefined,
+    contractType: page.contractType ?? undefined,
     industry: undefined,
     companySummary: undefined,
-    workArrangement: undefined,
+    workArrangement: page.workArrangement ?? undefined,
     visaSponsorship: undefined,
     ir35: undefined,
     contractLength: undefined,
-    salaryText: undefined,
-    salaryRange: undefined,
+    salaryText: page.salary?.text,
+    salaryRange: salaryRangeOf(page.salary),
     hardRequirements: [],
     extractedTerms: matchSectionTerms(job.rawDescription, job.sections, activeEntries),
     llm: undefined,

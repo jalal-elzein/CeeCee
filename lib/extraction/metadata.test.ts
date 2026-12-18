@@ -37,6 +37,12 @@ describe('parseTitleAndCompany', () => {
     expect(parseTitleAndCompany('Careers | Acme Jobs', 'Data Scientist')).toEqual({ title: 'Data Scientist', company: null });
   });
 
+  it('reads "Role @ Company", and never takes the board’s name as the company', () => {
+    expect(parseTitleAndCompany('Data Scientist @ Verisk | Jobright.ai', 'Data Scientist @ Verisk | Jobright.ai')).toEqual({ title: 'Data Scientist', company: 'Verisk' });
+    expect(parseTitleAndCompany('Data Scientist - Defence @ C3 AI | Jobright.ai', null)).toEqual({ title: 'Data Scientist - Defence', company: 'C3 AI' });
+    expect(parseTitleAndCompany('Engineer@Home | Acme', null)).toEqual({ title: 'Engineer@Home', company: 'Acme' });
+  });
+
   it('drops an unread-count prefix from the page title', () => {
     expect(parseTitleAndCompany('(3) Data Scientist | Acme | LinkedIn', null)).toEqual({ title: 'Data Scientist', company: 'Acme' });
   });

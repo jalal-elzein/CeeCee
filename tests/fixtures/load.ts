@@ -7,11 +7,15 @@ export function fixturePage(name: string): ReadablePage {
   const raw = readFileSync(join(__dirname, 'markdown', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
   const frontmatter = raw.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
   const field = (key: string) => frontmatter.match(new RegExp(`^${key}: (.*)$`, 'm'))?.[1] ?? '';
+  // Fixtures built before the header and structured data were read have neither.
+  const optional = (key: string) => (field(key) ? JSON.parse(field(key)) : null);
   return {
     url: field('url'),
     pageTitle: JSON.parse(field('pageTitle')),
     articleTitle: JSON.parse(field('articleTitle')),
     siteName: null,
+    header: optional('header'),
+    structured: optional('structured'),
     markdown: raw.replace(/^---\n[\s\S]*?\n---\n\n/, ''),
   };
 }
