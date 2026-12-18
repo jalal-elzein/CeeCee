@@ -1,15 +1,12 @@
 /* Settings: layout only. Colours, pills and shapes come from lib/ui/theme.css. */
 
-body {
-  display: flex;
-  justify-content: center;
-}
-
+/* Centred with margins, not a flex body: as a flex item, #app shrank to its content. */
 .settings {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
   width: 100%;
+  margin: 0 auto;
   max-width: 1180px;
   padding: 1.75rem 1.5rem 3rem;
 }

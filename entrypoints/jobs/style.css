@@ -1,15 +1,12 @@
 /* The jobs page: layout only. Colours, pills, buttons and rings come from lib/ui/theme.css. */
 
-body {
-  display: flex;
-  justify-content: center;
-}
-
+/* Centred with margins, not a flex body: as a flex item, #app shrank to its content, so a short list made a narrow page. */
 .jobs {
   display: flex;
   flex-direction: column;
   gap: 1rem;
   width: 100%;
+  margin: 0 auto;
   max-width: 920px;
   padding: 1.75rem 1.5rem 3rem;
 }
@@ -84,21 +81,25 @@ body {
   font-weight: 500;
 }
 
+/*
+ * Block layout, not flex: Firefox puts a <details> element's contents in an
+ * anonymous box, and as a flex item with align-items: flex-start that box
+ * shrinks to its content, so the filter grid got half the panel's width.
+ */
 .filters-panel[open],
 .collections-panel[open] {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.75rem;
   padding-bottom: 1rem;
+}
+
+.filters-panel[open] > :not(summary),
+.collections-panel[open] > :not(summary) {
+  margin-top: 0.75rem;
 }
 
 .filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 0.75rem;
-  width: 100%;
-  margin-top: 0.25rem;
 }
 
 .filter-grid fieldset {
