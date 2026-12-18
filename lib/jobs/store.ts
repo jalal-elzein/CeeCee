@@ -67,6 +67,8 @@ export async function saveExtractedJob(draft: JobRecordDraft, { fresh = false }:
           // The LLM layer is the extraction cache: kept while the text is
           // unchanged, dropped when it changed, since it describes old text.
           llm: !fresh && existing.llm?.contentHash === contentHash ? existing.llm : undefined,
+          // The user's corrections aren't extraction: no re-read, fresh or not, drops them.
+          overrides: existing.overrides,
           contentHash,
         }
       : { ...draft, contentHash };

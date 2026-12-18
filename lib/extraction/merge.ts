@@ -10,6 +10,7 @@ import {
   type PageFields,
 } from '@/lib/db';
 import { detectIr35 } from './ir35';
+import { applyOverrides } from './overrides';
 import { salaryRangeOf } from './pipeline';
 import { isTermBearing, resolvedEntryIdsOf, scoreConfidence, termSectionOf, type JobRecordDraft } from './pipeline';
 
@@ -268,5 +269,6 @@ export function mergeExtraction(input: MergeInput): JobRecordDraft {
   let confidence = scoreConfidence({ title, company, location, sections: merged.sections, rawDescription: merged.rawDescription });
   confidence -= 0.1 * disagreements.length;
   if (llm && llm.terms.length > 0 && ungroundedTerms / llm.terms.length > 0.5) confidence -= 0.1;
-  return { ...merged, extractionConfidence: Number(Math.min(1, Math.max(0, confidence)).toFixed(2)) };
+  // The user's corrections come last: whatever the page and the full read say, theirs stands.
+  return applyOverrides({ ...merged, extractionConfidence: Number(Math.min(1, Math.max(0, confidence)).toFixed(2)) });
 }

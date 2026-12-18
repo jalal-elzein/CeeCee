@@ -9,19 +9,18 @@ import {
   addToNeverPromote,
   getNeverPromote,
   listCandidates,
-  listLearnedTerms,
   listProposedGroups,
   rejectGroup,
   removeFromNeverPromote,
-  unlearnTerm,
 } from '@/lib/taxonomy/vocabulary';
+import { mountTermManager } from './term-manager';
 
 /**
- * What CeeCee learned from postings, and the user's say over it (design
- * doc, "Groups are user-editable"): proposed groups score nothing until
- * accepted, learned terms can be removed, and the never-promote list stops
- * terms from being learned at all. Every change re-matches and re-scores
- * saved jobs.
+ * The vocabulary and the user's say over it (design doc, "Groups are
+ * user-editable" and "The user has the last word on the vocabulary"):
+ * proposed groups score nothing until accepted, every term can be edited
+ * or removed, and the never-promote list stops terms from being learned at
+ * all. Every change re-matches and re-scores saved jobs.
  */
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -72,8 +71,13 @@ export async function mountVocabulary(container: HTMLElement): Promise<void> {
     </form>
     <h3>Groups to review</h3>
     <div id="vocabulary-groups"></div>
-    <h3>Learned terms</h3>
-    <div id="vocabulary-learned"></div>
+    <h3>All terms</h3>
+    <p class="hint">
+      Every term CeeCee matches, whether it's built in, from O*NET, learned from postings or added by you. Edit one to
+      rename it, change its kind or its other spellings, or remove it. Your edits stay when CeeCee updates its built-in
+      vocabulary.
+    </p>
+    <div id="vocabulary-terms"></div>
     <h3>Seen in postings</h3>
     <p class="hint">Terms CeeCee has found but not learned yet. Learn now skips the wait; it needs your Groq key.</p>
     <div id="vocabulary-candidates"></div>
@@ -93,7 +97,11 @@ export async function mountVocabulary(container: HTMLElement): Promise<void> {
   const addCategory = container.querySelector<HTMLSelectElement>('#vocabulary-add-category')!;
   const addAliases = container.querySelector<HTMLInputElement>('#vocabulary-add-aliases')!;
   const groupsEl = container.querySelector<HTMLDivElement>('#vocabulary-groups')!;
-  const learnedEl = container.querySelector<HTMLDivElement>('#vocabulary-learned')!;
+  const terms = mountTermManager(container.querySelector<HTMLDivElement>('#vocabulary-terms')!, async (message) => {
+    refreshAllJobsInBackground();
+    statusEl.textContent = message;
+    await render();
+  });
   const candidatesEl = container.querySelector<HTMLDivElement>('#vocabulary-candidates')!;
   const blockedEl = container.querySelector<HTMLDivElement>('#vocabulary-blocked')!;
   const blockForm = container.querySelector<HTMLFormElement>('#vocabulary-block-form')!;
@@ -113,7 +121,7 @@ export async function mountVocabulary(container: HTMLElement): Promise<void> {
   };
 
   async function render(): Promise<void> {
-    const [groups, learned, candidates, blocked] = await Promise.all([listProposedGroups(), listLearnedTerms(), listCandidates(), getNeverPromote()]);
+    const [groups, candidates, blocked] = await Promise.all([listProposedGroups(), listCandidates(), getNeverPromote(), terms.render()]);
 
     groupsEl.replaceChildren();
     if (groups.length === 0) groupsEl.append(el('p', 'hint', 'None waiting.'));
@@ -132,29 +140,6 @@ export async function mountVocabulary(container: HTMLElement): Promise<void> {
         list.append(item);
       }
       groupsEl.append(list);
-    }
-
-    learnedEl.replaceChildren();
-    if (learned.length === 0) learnedEl.append(el('p', 'hint', 'Nothing yet.'));
-    else {
-      const list = el('ul', 'vocabulary-list');
-      for (const term of learned) {
-        const item = el('li');
-        const text = el('div');
-        const details = [
-          term.addedByUser ? `${term.category}, added by you` : term.category,
-          term.aliases.length > 0 ? `also “${term.aliases.join('”, “')}”` : null,
-          term.groups.length > 0 ? `interchangeable with: ${term.groups.join(', ')}` : null,
-          term.satisfies.length > 0 ? `counts as ${term.satisfies.join(', ')}` : null,
-        ].filter(Boolean);
-        text.append(el('strong', undefined, term.name), el('span', 'secondary-text', ` · ${details.join(' · ')}`));
-        item.append(
-          text,
-          button('Remove', () => change(() => unlearnTerm(term.id), `Removed “${term.name}”; it won't be learned again.`), `Remove ${term.name}`),
-        );
-        list.append(item);
-      }
-      learnedEl.append(list);
     }
 
     candidatesEl.replaceChildren();

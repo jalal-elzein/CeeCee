@@ -136,6 +136,30 @@ export interface ExtractedTerm {
   source?: 'taxonomy' | 'llm';
 }
 
+/**
+ * The user's own values for a job's facts, applied after the page and the
+ * full read (design doc, "The user has the last word on a job's facts").
+ * Null means the user cleared the field ("not stated"); an absent field
+ * means "use what was extracted".
+ */
+export interface JobOverrides {
+  title?: string | null;
+  company?: string | null;
+  location?: string | null;
+  seniority?: string | null;
+  employmentType?: string | null;
+  contractType?: string | null;
+  contractLength?: ContractLength | null;
+  workArrangement?: WorkArrangement | null;
+  salary?: { text: string; min: number | null; max: number | null; currency: string | null } | null;
+  visaSponsorship?: VisaSponsorship['status'] | null;
+  ir35?: Ir35Status['status'] | null;
+  industry?: string | null;
+  companySummary?: string | null;
+  /** ISO date. */
+  postedDate?: string | null;
+}
+
 export interface JobRecord {
   /** Opaque UUID/nanoid — never derived from the URL. See design doc, "Decision — the job ID is opaque and stable." */
   id: string;
@@ -189,6 +213,8 @@ export interface JobRecord {
   pageFields?: PageFields;
   llm?: LlmExtraction;
   extractionNotes?: ExtractionNotes;
+  /** The user's corrections, kept across re-extraction and applied last. */
+  overrides?: JobOverrides;
   /**
    * SHA-256 of `rawDescription` with whitespace collapsed. Detects an
    * unchanged posting on revisit (the extraction cache) and, scoped to
@@ -233,6 +259,11 @@ export interface TaxonomyEntry {
   caseSensitive?: boolean;
   /** When the entry was promoted from candidate, for listing what the vocabulary learned. */
   promotedAt?: number;
+  /**
+   * The user renamed it, changed its kind or spellings, removed or restored
+   * it. Re-applying the curated seed leaves such an entry as the user left it.
+   */
+  userEdited?: boolean;
 }
 
 /** A set of interchangeable peers within one category (design doc, "Substitution groups"). */

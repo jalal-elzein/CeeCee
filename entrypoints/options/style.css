@@ -385,3 +385,39 @@ input[type='file']::file-selector-button {
   font-size: 0.78rem;
   color: var(--faint);
 }
+
+/* All terms */
+
+.term-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+@media (max-width: 520px) {
+  .term-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.term-list {
+  max-height: 32rem;
+}
+
+.term-list li.editing {
+  display: block;
+  padding: 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+}
+
+.term-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.term-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}

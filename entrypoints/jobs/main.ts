@@ -31,6 +31,7 @@ import {
 } from '@/lib/tracking/list';
 import { renderBoard } from './board-view';
 import { createFiltersPanel } from './filters-panel';
+import { renderJobEditor } from './job-editor';
 import { element } from '@/lib/ui/dom';
 import { renderJobDetails } from '@/lib/ui/job-details';
 import { factPills } from '@/lib/ui/job-card';
@@ -309,18 +310,47 @@ function jobRow(row: JobListRow, collections: Collection[], entries: ReadonlyMap
   save.setAttribute('aria-pressed', String(row.saved));
   save.addEventListener('click', () => void change(() => setSaved(job.id, !row.saved)));
 
+  const editing = editingJobs.has(job.id);
+  const editButton = element('button', 'btn btn-sm', editing ? 'Close editor' : 'Edit details');
+  editButton.type = 'button';
+  editButton.setAttribute('aria-expanded', String(editing));
+  editButton.addEventListener('click', () => {
+    if (editing) editingJobs.delete(job.id);
+    else editingJobs.add(job.id);
+    void render();
+  });
+
   const remove = element('button', 'btn btn-sm btn-ghost btn-danger delete-job', 'Delete');
   remove.type = 'button';
   remove.addEventListener('click', () => {
     if (confirm(`Delete “${job.title ?? 'this job'}” and everything tracked about it?`)) void change(() => deleteJob(job.id), 'Deleted.');
   });
 
-  controls.append(save, stageSelect(row), collectionControls(row, collections), remove);
+  controls.append(save, stageSelect(row), collectionControls(row, collections), editButton, remove);
   const top = element('div', 'job-top');
   top.append(heading, scoreLine(row.score));
-  item.append(top, facts, element('div', 'secondary-text', meta), controls, detailsPanel(row, collections, entries));
+  item.append(top, facts, element('div', 'secondary-text', meta), controls);
+  if (editing) {
+    item.append(
+      renderJobEditor(
+        job,
+        (message) => {
+          editingJobs.delete(job.id);
+          void change(async () => undefined, message);
+        },
+        () => {
+          editingJobs.delete(job.id);
+          void render();
+        },
+      ),
+    );
+  }
+  item.append(detailsPanel(row, collections, entries));
   return item;
 }
+
+/** Job IDs whose editor is open, so a redraw keeps it open. */
+const editingJobs = new Set<string>();
 
 /** Job IDs whose Details are open, so a redraw after any change keeps them open. */
 const openDetails = new Set<string>();
