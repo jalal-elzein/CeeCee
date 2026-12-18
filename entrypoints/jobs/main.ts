@@ -334,6 +334,7 @@ function jobRow(row: JobListRow, collections: Collection[], entries: ReadonlyMap
     item.append(
       renderJobEditor(
         job,
+        entries,
         (message) => {
           editingJobs.delete(job.id);
           void change(async () => undefined, message);

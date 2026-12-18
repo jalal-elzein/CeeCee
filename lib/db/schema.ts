@@ -133,7 +133,8 @@ export interface ExtractedTerm {
   /** Nullable by design: unresolved terms wait for the taxonomy to catch up. */
   resolvedEntryId?: string | null;
   /** Which pass found it. Absent on terms saved before the LLM pass existed, which were all taxonomy matches. */
-  source?: 'taxonomy' | 'llm';
+  /** `user`: added by the user to this job; it isn't in the posting, so its offset is -1. */
+  source?: 'taxonomy' | 'llm' | 'user';
 }
 
 /**
@@ -158,6 +159,19 @@ export interface JobOverrides {
   companySummary?: string | null;
   /** ISO date. */
   postedDate?: string | null;
+  /**
+   * The user's decision on a skill, by taxonomy entry ID: count it as
+   * required or a nice-to-have, or not at all. A skill the posting doesn't
+   * mention is added with `name` as its text.
+   */
+  skills?: Record<string, SkillDecision>;
+  /** Replaces the extracted hard requirements entirely. */
+  hardRequirements?: HardRequirement[];
+}
+
+export interface SkillDecision {
+  name: string;
+  section: 'required' | 'preferred' | 'removed';
 }
 
 export interface JobRecord {

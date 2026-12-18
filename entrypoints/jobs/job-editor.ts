@@ -1,7 +1,8 @@
-import type { JobOverrides, JobRecord } from '@/lib/db';
-import { EDITABLE_FIELDS, overriddenFields, type EditableField } from '@/lib/extraction/overrides';
+import type { JobOverrides, JobRecord, TaxonomyEntry } from '@/lib/db';
+import { EDITABLE_FIELDS, editedRequirements, editedSkills, overriddenFields, type EditableField } from '@/lib/extraction/overrides';
 import { setJobOverrides } from '@/lib/jobs/overrides';
 import { element } from '@/lib/ui/dom';
+import { requirementsEditor, skillsEditor } from './skills-editor';
 
 /**
  * The jobs page's editor for a job's facts (design doc, "The user has the
@@ -160,7 +161,12 @@ function controlFor(field: EditableField, job: JobRecord, onInput: () => void): 
  * The editor for one job. `onSaved` runs after a save or reset, with a
  * message to show; the caller redraws the list from the database.
  */
-export function renderJobEditor(job: JobRecord, onSaved: (message: string) => void, onCancel: () => void): HTMLFormElement {
+export function renderJobEditor(
+  job: JobRecord,
+  entries: ReadonlyMap<string, TaxonomyEntry>,
+  onSaved: (message: string) => void,
+  onCancel: () => void,
+): HTMLFormElement {
   const form = element('form', 'job-editor');
   const edited = new Set(overriddenFields(job.overrides));
   const touched = new Set<EditableField>();
@@ -205,6 +211,30 @@ export function renderJobEditor(job: JobRecord, onSaved: (message: string) => vo
     grid.append(row);
   }
 
+  // Skills and requirements change the score; each section resets on its own.
+  const section = (title: string, isEdited: boolean, onReset: () => void, hint: string, body: HTMLElement) => {
+    const head = element('div', 'editor-section-head');
+    head.append(element('h4', undefined, title));
+    if (isEdited) {
+      head.append(element('span', 'pill pill-accent edited-tag', 'edited'));
+      const reset = element('button', 'link-button', 'Reset');
+      reset.type = 'button';
+      reset.title = 'Go back to what was extracted';
+      reset.addEventListener('click', onReset);
+      head.append(reset);
+    }
+    const block = element('section', 'editor-section');
+    block.append(head, element('p', 'hint', hint), body);
+    return block;
+  };
+  const skills = skillsEditor(job, entries);
+  const requirements = requirementsEditor(job);
+  const without = (key: 'skills' | 'hardRequirements') => {
+    const next = { ...job.overrides };
+    delete next[key];
+    return next;
+  };
+
   const actions = element('div', 'button-row');
   const submit = element('button', 'btn btn-sm btn-primary', 'Save changes');
   submit.type = 'submit';
@@ -212,7 +242,7 @@ export function renderJobEditor(job: JobRecord, onSaved: (message: string) => vo
   cancel.type = 'button';
   cancel.addEventListener('click', onCancel);
   actions.append(submit, cancel);
-  if (edited.size > 0) {
+  if (edited.size > 0 || editedSkills(job.overrides) || editedRequirements(job.overrides)) {
     const resetAll = element('button', 'btn btn-sm btn-ghost', 'Reset all to extracted');
     resetAll.type = 'button';
     resetAll.addEventListener('click', () => void save({}, 'Every field is back to what was extracted.'));
@@ -222,18 +252,34 @@ export function renderJobEditor(job: JobRecord, onSaved: (message: string) => vo
   form.append(
     element('p', 'hint', 'Your changes are kept when the posting is extracted again. Empty a field to mark it as not stated; Reset hands it back to the extraction.'),
     grid,
+    section(
+      'Skills',
+      editedSkills(job.overrides),
+      () => void save(without('skills'), 'Skills are back to what was extracted.'),
+      'How each skill counts toward the match for this job. Only skills CeeCee scores are listed.',
+      skills.element,
+    ),
+    section(
+      'Requirements',
+      editedRequirements(job.overrides),
+      () => void save(without('hardRequirements'), 'Requirements are back to what was extracted.'),
+      'Experience, education, certifications and clearance this job asks for. A minimum you don’t meet fails the verdict.',
+      requirements.element,
+    ),
     actions,
     status,
   );
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (touched.size === 0) {
+    if (touched.size === 0 && !skills.touched() && !requirements.touched()) {
       onCancel();
       return;
     }
     const next: JobOverrides = { ...job.overrides };
     for (const field of touched) (next as Record<EditableField, unknown>)[field] = controls.get(field)!.read();
+    if (skills.touched()) next.skills = skills.read();
+    if (requirements.touched()) next.hardRequirements = requirements.read();
     void save(next, `Saved your changes to “${job.title ?? 'this job'}”.`);
   });
   return form;

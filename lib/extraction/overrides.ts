@@ -1,4 +1,4 @@
-import type { ContractLength, JobOverrides, JobRecord } from '@/lib/db';
+import type { ContractLength, ExtractedTerm, JobOverrides, JobRecord } from '@/lib/db';
 
 /**
  * The user's own corrections to a job (design doc, "The user has the last
@@ -48,6 +48,9 @@ type OverridableJob = Pick<
   | 'industry'
   | 'companySummary'
   | 'postedDate'
+  | 'extractedTerms'
+  | 'resolvedEntryIds'
+  | 'hardRequirements'
 > & { overrides?: JobOverrides };
 
 const has = <K extends keyof JobOverrides>(overrides: JobOverrides, key: K) => Object.prototype.hasOwnProperty.call(overrides, key) && overrides[key] !== undefined;
@@ -85,8 +88,37 @@ export function applyOverrides<T extends OverridableJob>(job: T): T {
     out.visaSponsorship = overrides.visaSponsorship ? { status: overrides.visaSponsorship, evidence: SET_BY_YOU } : undefined;
   }
   if (has(overrides, 'ir35')) out.ir35 = overrides.ir35 ? { status: overrides.ir35, evidence: SET_BY_YOU } : undefined;
+  if (overrides.skills) {
+    out.extractedTerms = applySkillDecisions(out.extractedTerms, overrides.skills);
+    out.resolvedEntryIds = [...new Set(out.extractedTerms.map((term) => term.resolvedEntryId).filter((id): id is string => Boolean(id)))];
+  }
+  if (overrides.hardRequirements) out.hardRequirements = overrides.hardRequirements;
   return out;
 }
+
+/**
+ * A skill counts once, in the strongest section it appears in, so moving it
+ * moves every mention of it. A skill the posting doesn't mention is added
+ * as a term of its own, with no position in the text.
+ */
+function applySkillDecisions(terms: readonly ExtractedTerm[], decisions: NonNullable<JobOverrides['skills']>): ExtractedTerm[] {
+  const decisionOf = (term: ExtractedTerm) => (term.resolvedEntryId ? decisions[term.resolvedEntryId] : undefined);
+  const kept = terms
+    .filter((term) => decisionOf(term)?.section !== 'removed')
+    .map((term) => {
+      const decision = decisionOf(term);
+      return decision && decision.section !== 'removed' ? { ...term, section: decision.section } : term;
+    });
+  for (const [entryId, decision] of Object.entries(decisions)) {
+    if (decision.section === 'removed' || kept.some((term) => term.resolvedEntryId === entryId)) continue;
+    kept.push({ surfaceForm: decision.name, charOffset: -1, section: decision.section, resolvedEntryId: entryId, source: 'user' });
+  }
+  return kept;
+}
+
+/** Whether the user changed this job's skills or its hard requirements. */
+export const editedSkills = (overrides: JobOverrides | undefined) => Boolean(overrides?.skills && Object.keys(overrides.skills).length > 0);
+export const editedRequirements = (overrides: JobOverrides | undefined) => overrides?.hardRequirements !== undefined;
 
 /** Which fields the user has set, for marking them in the job's details. */
 export function overriddenFields(overrides: JobOverrides | undefined): EditableField[] {

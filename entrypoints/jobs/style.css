@@ -713,3 +713,84 @@ body {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 4.5rem;
   gap: 0.4rem;
 }
+
+.editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.editor-section-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.editor-section-head h4 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.skill-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.35rem 0.75rem;
+}
+
+.skill-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.35rem 0.3rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: 0.85rem;
+}
+
+.skill-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.skill-row select {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.78rem;
+}
+
+.skill-row.state-preferred .skill-name {
+  color: var(--muted);
+}
+
+.skill-row.state-removed .skill-name {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+
+.skill-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.skill-add input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-pill);
+}
+
+.skill-add select {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.requirements-editor label {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
