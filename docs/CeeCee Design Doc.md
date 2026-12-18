@@ -227,7 +227,7 @@ Because the merge is pure, any taxonomy change (promotion, a seed update, a new 
 | LLM term not found verbatim in the description | Drop it (span grounding); many drops lower extraction confidence |
 | LLM term matches a taxonomy entry the matcher skipped for case ("spark" in lowercase) | Resolve it — case sensitivity exists because the matcher lacks context, and the model has it |
 | Section of an LLM term | Always from segmentation, by offset; the model never labels sections |
-| Title, company or location differ between passes | Rule-based wins, the LLM fills only blanks; the disagreement is shown in the extraction details and lowers confidence |
+| Title, company or location differ between passes | Rule-based wins, the LLM fills only blanks; the disagreement is shown in the extraction details and lowers confidence. Because the page wins, the rule reads a company only where it's unambiguous: after a pipe ("Role \| Company \| Site"), never after a dash, which is as often part of the role ("Machine Learning Engineer - Computer Vision") and whose order boards disagree on. A title left holding the company ("Data Scientist - Acme", "Acme – Data Scientist") is trimmed once the company is known |
 | Fields only the LLM provides (salary, employment type, seniority, work arrangement, visa sponsorship) | From the LLM; salary and the visa-sponsorship quote must appear verbatim in the posting, seniority and work arrangement may be inferred |
 | Two values for one hard-requirement dimension | Keep the most lenient minimum; certification and clearance sets are unioned |
 | A hard requirement's minimum whose evidence quote sits in a preferred section | Demoted to preferred |

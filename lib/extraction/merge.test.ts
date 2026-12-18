@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HardRequirement, LlmExtraction, LlmFields } from '@/lib/db';
-import { locateAll, mergeExtraction } from './merge';
+import { locateAll, mergeExtraction, withoutCompany } from './merge';
 import { buildJobRecord } from './pipeline';
 import type { MatchableEntry } from './term-matching';
 
@@ -245,5 +245,43 @@ describe('mergeExtraction: without an LLM layer', () => {
     expect(merged.hardRequirements).toEqual([]);
     expect(merged.extractionNotes).toBeUndefined();
     expect(merged.llm).toBeUndefined();
+  });
+});
+
+describe('withoutCompany', () => {
+  it('trims a company left on the title, before or after it', () => {
+    expect(withoutCompany('Data Scientist - Acme Corp', 'Acme Corp')).toBe('Data Scientist');
+    expect(withoutCompany('Acme Corp – Data Scientist', 'Acme Corp')).toBe('Data Scientist');
+    expect(withoutCompany('Data Scientist at Acme Corp', 'acme corp')).toBe('Data Scientist');
+  });
+
+  it('keeps a dash that belongs to the role', () => {
+    expect(withoutCompany('Machine Learning Engineer - Computer Vision', 'Snap Inc.')).toBe('Machine Learning Engineer - Computer Vision');
+    expect(withoutCompany('Data Engineer - Acme Payments', 'Acme')).toBe('Data Engineer - Acme Payments');
+    expect(withoutCompany('Data Scientist', null)).toBe('Data Scientist');
+  });
+});
+
+describe('a title with a dash', () => {
+  it('keeps the role whole and takes the company from the full read', () => {
+    const page = buildJobRecord({
+      page: { url: 'https://example.com/jobs/3', pageTitle: 'Machine Learning Engineer - Computer Vision', articleTitle: null, siteName: null, markdown: MARKDOWN },
+      entries: ENTRIES,
+      extractedAt: 0,
+    });
+    expect(page).toMatchObject({ title: 'Machine Learning Engineer - Computer Vision', company: null });
+    const merged = mergeExtraction({ ruleBased: page, llm: llm({ fields: { ...noFields, company: 'Snap Inc.' } }), resolve });
+    expect(merged).toMatchObject({ title: 'Machine Learning Engineer - Computer Vision', company: 'Snap Inc.' });
+    expect(merged.extractionNotes?.disagreements).toEqual([]);
+  });
+
+  it('drops the company from a "Role - Company" title once the full read names it', () => {
+    const page = buildJobRecord({
+      page: { url: 'https://example.com/jobs/4', pageTitle: 'Data Scientist - Acme Corp', articleTitle: null, siteName: null, markdown: MARKDOWN },
+      entries: ENTRIES,
+      extractedAt: 0,
+    });
+    const merged = mergeExtraction({ ruleBased: page, llm: llm({ fields: { ...noFields, title: 'Data Scientist', company: 'Acme Corp' } }), resolve });
+    expect(merged).toMatchObject({ title: 'Data Scientist', company: 'Acme Corp' });
   });
 });

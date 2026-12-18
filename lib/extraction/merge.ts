@@ -197,6 +197,19 @@ export function pageFieldsOf(record: Pick<JobRecordDraft, 'pageFields' | 'title'
   return record.pageFields ?? { title: record.title, company: record.company, location: record.location ?? null, postedDate: record.postedDate ?? null };
 }
 
+/**
+ * A title with the company still attached ("Data Scientist - Acme", "Acme –
+ * Data Scientist", "Data Scientist at Acme"), as some boards title their
+ * pages, loses it once the company is known. A dash inside the role stays.
+ */
+export function withoutCompany(title: string, company: string | null): string {
+  if (!company) return title;
+  const name = escapeRegExp(company.trim()).replace(/\s+/g, '\\s+');
+  const trailing = new RegExp(`^(.+?)\\s+(?:[-–—|:]|at|@)\\s+${name}\\.?$`, 'iu');
+  const leading = new RegExp(`^${name}\\s*[-–—|:]\\s+(.+)$`, 'iu');
+  return (trailing.exec(title)?.[1] ?? leading.exec(title)?.[1] ?? title).trim();
+}
+
 export function mergeExtraction(input: MergeInput): JobRecordDraft {
   const { ruleBased, llm } = input;
   const page = pageFieldsOf(ruleBased);
@@ -209,8 +222,9 @@ export function mergeExtraction(input: MergeInput): JobRecordDraft {
     if (fromPage && fromLlm && !sameValue(fromPage, fromLlm)) disagreements.push({ field: name, page: fromPage, llm: fromLlm });
     return fromPage ?? fromLlm;
   };
-  const title = field('title');
   const company = field('company');
+  const fullTitle = field('title');
+  const title = fullTitle && withoutCompany(fullTitle, company);
   const location = field('location');
 
   const { terms, ungrounded: ungroundedTerms } = mergeTerms(input);
