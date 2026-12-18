@@ -13,7 +13,7 @@ export interface SkillOption {
   name: string;
 }
 
-type ListKey = 'verdicts' | 'stages' | 'workArrangements' | 'visa';
+type ListKey = 'verdicts' | 'stages' | 'workArrangements' | 'visa' | 'ir35';
 type NumberKey = 'minRequiredScore' | 'minOverallScore' | 'seenWithinDays';
 
 const CHECKBOX_GROUPS: { key: ListKey; legend: string; options: [string, string][] }[] = [
@@ -47,6 +47,15 @@ const CHECKBOX_GROUPS: { key: ListKey; legend: string; options: [string, string]
     options: [
       ['offered', 'Sponsors visas'],
       ['not-offered', "Doesn't sponsor"],
+      ['unknown', 'Not stated'],
+    ],
+  },
+  {
+    key: 'ir35',
+    legend: 'IR35',
+    options: [
+      ['outside', 'Outside IR35'],
+      ['inside', 'Inside IR35'],
       ['unknown', 'Not stated'],
     ],
   },

@@ -33,6 +33,19 @@ function provider(responses: (Response | Error)[], options: { apiKey?: string; m
 const kindOf = (promise: Promise<unknown>) => promise.then(() => 'resolved', (error: unknown) => (error instanceof LlmError ? error.kind : 'other'));
 
 describe('parsePostingReply', () => {
+  it('reads IR35 and the contract length, dropping malformed ones', () => {
+    const parse = (fields: object) => parsePostingReply(JSON.stringify({ terms: [], hardRequirements: [], fields }))?.fields;
+    expect(parse({ ir35: { status: 'Outside', evidence: 'Outside IR35' }, contractLength: { text: '6-month contract', months: '6' } })).toMatchObject({
+      ir35: { status: 'outside', evidence: 'Outside IR35' },
+      contractLength: { text: '6-month contract', months: 6 },
+    });
+    expect(parse({ ir35: { status: 'maybe', evidence: 'IR35 TBC' }, contractLength: { text: 'ongoing', months: 999 } })).toMatchObject({
+      ir35: null,
+      contractLength: { text: 'ongoing', months: null },
+    });
+    expect(parse({ ir35: { status: 'inside' }, contractLength: { months: 3 } })).toMatchObject({ ir35: null, contractLength: null });
+  });
+
   it('reads the contract type, industry and company summary', () => {
     const parsed = parsePostingReply(
       JSON.stringify({

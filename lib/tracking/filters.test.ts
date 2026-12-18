@@ -127,3 +127,20 @@ describe('compileFilter', () => {
     expect(passes(JSON.parse(JSON.stringify(filter)), row({}, { requiredScore: 0.8, verdict: true }))).toBe(true);
   });
 });
+
+describe('the IR35 filter', () => {
+  it('matches the stated status, with jobs that state none as "unknown"', () => {
+    const outside = row({ ir35: { status: 'outside', evidence: 'Outside IR35' } });
+    expect(passes({ ir35: ['outside'] }, outside)).toBe(true);
+    expect(passes({ ir35: ['inside'] }, outside)).toBe(false);
+    expect(passes({ ir35: ['unknown'] })).toBe(true);
+    expect(passes({ ir35: ['outside'] })).toBe(false);
+    expect(isFilterActive({ ir35: ['outside'] })).toBe(true);
+  });
+
+  it('lets search find the status and the contract length', () => {
+    const contract = row({ ir35: { status: 'outside', evidence: 'Outside IR35' }, contractLength: { text: '6 month contract', months: 6 } });
+    expect(passes({ search: '"outside ir35"' }, contract)).toBe(true);
+    expect(passes({ search: '"6 month"' }, contract)).toBe(true);
+  });
+});

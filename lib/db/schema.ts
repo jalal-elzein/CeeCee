@@ -31,6 +31,21 @@ export interface VisaSponsorship {
   evidence: string;
 }
 
+/** A UK contract's IR35 status, in the posting's own words. */
+export interface Ir35Status {
+  status: 'inside' | 'outside';
+  /** Must appear verbatim in the posting, like visa sponsorship's. */
+  evidence: string;
+}
+
+/** How long a contract or temporary role runs. */
+export interface ContractLength {
+  /** The posting's words ("initial 6-month contract"), grounded like salary. */
+  text: string;
+  /** The model's reading of it in months; the shortest end of a range. Null when it can't be put in months. */
+  months: number | null;
+}
+
 export interface LlmFields {
   title: string | null;
   company: string | null;
@@ -47,6 +62,10 @@ export interface LlmFields {
   industry?: string | null;
   /** One sentence on what the employer does, written by the model from the posting, so not grounded word for word. */
   companySummary?: string | null;
+  /** Absent on reads made before it was asked for. */
+  ir35?: Ir35Status | null;
+  /** Absent on reads made before it was asked for. */
+  contractLength?: ContractLength | null;
   /** `text` appears verbatim in the posting; the numbers are the model's reading of it. */
   salary: { text: string; min: number | null; max: number | null; currency: string | null } | null;
 }
@@ -128,6 +147,10 @@ export interface JobRecord {
   industry?: string;
   /** One sentence on what the employer does, from the full read: a summary, not a quote. */
   companySummary?: string;
+  /** From the full read, or from CeeCee's own rule when the posting uses a standard phrasing. */
+  ir35?: Ir35Status;
+  /** From the full read. */
+  contractLength?: ContractLength;
   salaryRange?: { min?: number; max?: number; currency?: string };
   /** The salary as the posting wrote it. */
   salaryText?: string;

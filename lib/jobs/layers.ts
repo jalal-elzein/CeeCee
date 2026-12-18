@@ -53,6 +53,8 @@ export function ruleBasedLayer<T extends JobRecordDraft>(job: T, activeEntries: 
     companySummary: undefined,
     workArrangement: undefined,
     visaSponsorship: undefined,
+    ir35: undefined,
+    contractLength: undefined,
     salaryText: undefined,
     salaryRange: undefined,
     hardRequirements: [],

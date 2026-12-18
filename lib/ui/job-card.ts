@@ -57,14 +57,51 @@ function learnedNote(learned: PromotionSummary | null): HTMLElement | null {
 
 const titleCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** The job's facts as pills: the kind of role first, then pay and sponsorship, which stand out. */
-export function factPills(record: Pick<JobRecordDraft, 'seniority' | 'contractType' | 'employmentType' | 'workArrangement' | 'location' | 'salaryText' | 'visaSponsorship'>): HTMLElement[] {
+/** "6 months", "1 year", "18 months"; the posting's own words when it can't be put in months. */
+export function contractLengthLabel(length: NonNullable<JobRecordDraft['contractLength']>): string {
+  const { months, text } = length;
+  if (months === null) return text;
+  if (months < 1) {
+    const weeks = Math.max(1, Math.round(months * 4.3));
+    return `${weeks} ${weeks === 1 ? 'week' : 'weeks'}`;
+  }
+  const rounded = Math.round(months * 10) / 10;
+  if (rounded % 12 === 0) return `${rounded / 12} ${rounded === 12 ? 'year' : 'years'}`;
+  return `${rounded} ${rounded === 1 ? 'month' : 'months'}`;
+}
+
+type FactFields =
+  | 'seniority'
+  | 'contractType'
+  | 'contractLength'
+  | 'employmentType'
+  | 'workArrangement'
+  | 'location'
+  | 'salaryText'
+  | 'visaSponsorship'
+  | 'ir35';
+
+/** The job's facts as pills: the kind of role first, then pay, IR35 and sponsorship, which stand out. */
+export function factPills(record: Pick<JobRecordDraft, FactFields>): HTMLElement[] {
   const role = element('ul', 'pills job-facts');
   for (const value of [record.seniority, record.contractType, record.employmentType, record.workArrangement && titleCase(record.workArrangement), record.location]) {
     if (value) role.append(element('li', 'pill', value));
   }
+  if (record.contractLength) {
+    const length = element('li', 'pill', contractLengthLabel(record.contractLength));
+    length.title = record.contractLength.text;
+    // Right after the contract type, where it reads as "Contract · 6 months".
+    const after = record.contractType ? [...role.children].find((pill) => pill.textContent === record.contractType) : null;
+    if (after) after.after(length);
+    else role.append(length);
+  }
   const money = element('ul', 'pills job-facts');
   if (record.salaryText) money.append(element('li', 'pill pill-accent', record.salaryText));
+  if (record.ir35) {
+    const ir35 = element('li', 'pill pill-accent', record.ir35.status === 'outside' ? 'Outside IR35' : 'Inside IR35');
+    ir35.title = record.ir35.evidence;
+    money.append(ir35);
+  }
   if (record.visaSponsorship) {
     const offered = record.visaSponsorship.status === 'offered';
     const visa = element('li', `pill ${offered ? 'pill-good' : 'pill-bad'}`, offered ? 'Visa sponsorship' : 'No visa sponsorship');

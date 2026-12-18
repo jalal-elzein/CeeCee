@@ -70,6 +70,8 @@ export function postingContextOf(record: JobRecordDraft): PostingContext {
     ['Location', record.location],
     ['Employment type', record.employmentType],
     ['Contract', record.contractType],
+    ['Contract length', record.contractLength?.text],
+    ['IR35', record.ir35 && `${record.ir35.status} IR35`],
     ['Seniority', record.seniority],
     ['Industry', record.industry],
     ['About the company', record.companySummary],

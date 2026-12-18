@@ -49,6 +49,7 @@ function groundFields(fields: LlmFields, page: ReadablePage, head: string, descr
     company: onPage(fields.company),
     location: onPage(fields.location),
     salary: fields.salary && locateAll(description, fields.salary.text).length > 0 ? fields.salary : null,
+    contractLength: fields.contractLength && locateAll(description, fields.contractLength.text).length > 0 ? fields.contractLength : null,
   };
 }
 

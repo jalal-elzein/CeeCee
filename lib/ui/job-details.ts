@@ -4,7 +4,7 @@ import { isScoredCategory } from '@/lib/scoring/taxonomy';
 import { STAGE_LABELS } from '@/lib/tracking/applications';
 import { SAVED_COLLECTION_ID } from '@/lib/tracking/collections';
 import { element } from './dom';
-import { mergeNotes } from './job-card';
+import { contractLengthLabel, mergeNotes } from './job-card';
 import { describeHardRequirement, renderScorePanel } from './score-panel';
 
 /**
@@ -84,6 +84,12 @@ function overview(context: JobDetailsContext): HTMLElement {
   add('Salary', salaryValue(job) ?? (job.llm ? 'Not stated' : notStated(job, 'salary')));
   add('Employment type', job.employmentType);
   add('Contract', job.contractType);
+  // IR35 and length only mean something for contracts; a permanent role's Details doesn't list them.
+  const contractLike = Boolean(job.ir35 || job.contractLength || /contract|freelance|temporary|fixed[- ]term/i.test(`${job.contractType ?? ''} ${job.employmentType ?? ''}`));
+  if (contractLike) {
+    add('Contract length', job.contractLength ? `${contractLengthLabel(job.contractLength)} (“${job.contractLength.text}”)` : notStated(job, 'the contract length'));
+    add('IR35', job.ir35 ? `${job.ir35.status === 'outside' ? 'Outside' : 'Inside'} IR35 (“${job.ir35.evidence}”)` : notStated(job, 'the IR35 status'));
+  }
   add('Seniority', job.seniority);
   add('Industry', job.industry ?? notStated(job, 'the industry'));
   add('About the company', job.companySummary ?? notStated(job, 'what the company does'));

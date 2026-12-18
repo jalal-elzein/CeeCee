@@ -3,7 +3,9 @@ import {
   EDUCATION_LEVELS,
   type EducationLevel,
   type HardRequirement,
+  type ContractLength,
   type HardRequirementDimension,
+  type Ir35Status,
   type LlmFields,
   type VisaSponsorship,
   type WorkArrangement,
@@ -55,7 +57,7 @@ export const POSTING_SYSTEM_PROMPT = `You read job postings and return one JSON 
    - Only overall experience is yoe; skip per-skill years like "3 years of Python".
    - "evidence" is the sentence or phrase stating the requirement, copied exactly from the posting.
 
-3. "fields": {"title", "company", "location", "employmentType", "contractType", "seniority", "workArrangement", "salary", "visaSponsorship", "industry", "companySummary"}, each null when the posting doesn't say.
+3. "fields": {"title", "company", "location", "employmentType", "contractType", "seniority", "workArrangement", "salary", "visaSponsorship", "industry", "companySummary", "ir35", "contractLength"}, each null when the posting doesn't say.
    - employmentType: hours only, "Full-time" or "Part-time".
    - contractType: "Permanent", "Contract", "Temporary", "Internship" or "Freelance".
    - industry: the employer's industry in one to three words, e.g. "Fintech", "Healthcare", "E-commerce", "Cybersecurity".
@@ -64,6 +66,8 @@ export const POSTING_SYSTEM_PROMPT = `You read job postings and return one JSON 
    - salary: {"text": exact quote from the posting, "min": number or null, "max": number or null, "currency": ISO code or null}.
    - visaSponsorship: null unless the posting mentions work visas or sponsorship; otherwise {"status": "offered" or "not-offered", "evidence": the exact sentence or phrase from the posting}.
    - companySummary: one plain sentence of at most 25 words on what the employer does, based only on the posting. Null if the posting doesn't describe the employer.
+   - ir35: null unless the posting states the role's UK IR35 status; otherwise {"status": "inside" or "outside", "evidence": the exact phrase from the posting}.
+   - contractLength: null unless the posting says how long a contract or temporary role lasts; otherwise {"text": the exact phrase from the posting, "months": the length in months as a number (the shortest end of a range; weeks divided by 4.3) or null}.
 
 Return only the JSON object, shaped {"terms": [...], "hardRequirements": [...], "fields": {...}}. No markdown, no commentary.`;
 
@@ -72,9 +76,10 @@ Return only the JSON object, shaped {"terms": [...], "hardRequirements": [...], 
  * older version miss the cache, so saved postings pick up the new fields
  * the next time they're extracted. 2 added work arrangement and visa
  * sponsorship; 3 split contract type from full/part-time and added the
- * employer's industry and a one-sentence summary.
+ * employer's industry and a one-sentence summary; 4 added IR35 status and
+ * contract length.
  */
-export const POSTING_PROMPT_VERSION = 3;
+export const POSTING_PROMPT_VERSION = 4;
 
 export function buildPostingUserMessage(input: PostingExtractionInput): string {
   const known = input.knownTerms.slice(0, MAX_KNOWN_TERMS);
@@ -191,6 +196,25 @@ function normalizeVisa(value: unknown): VisaSponsorship | null {
   return status && evidence ? { status, evidence } : null;
 }
 
+function normalizeIr35(value: unknown): Ir35Status | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const raw = text(record.status)?.toLowerCase();
+  const status = raw === 'inside' || raw === 'outside' ? raw : null;
+  const evidence = text(record.evidence);
+  return status && evidence ? { status, evidence } : null;
+}
+
+function normalizeContractLength(value: unknown): ContractLength | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const phrase = text(record.text);
+  if (!phrase) return null;
+  const months = number(record.months);
+  // Ten years is no longer a contract length; a stray number is dropped rather than shown.
+  return { text: phrase, months: months !== null && months > 0 && months <= 120 ? months : null };
+}
+
 function normalizeFields(fields: Record<string, unknown>): LlmFields {
   const salary = typeof fields.salary === 'object' && fields.salary !== null ? (fields.salary as Record<string, unknown>) : null;
   const salaryText = salary ? text(salary.text) : null;
@@ -206,6 +230,8 @@ function normalizeFields(fields: Record<string, unknown>): LlmFields {
     contractType: text(fields.contractType),
     industry: text(fields.industry),
     companySummary: text(fields.companySummary),
+    ir35: normalizeIr35(fields.ir35),
+    contractLength: normalizeContractLength(fields.contractLength),
   };
 }
 
