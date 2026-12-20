@@ -4,7 +4,8 @@ import { isScoredCategory } from '@/lib/scoring/taxonomy';
 import { STAGE_LABELS } from '@/lib/tracking/applications';
 import { SAVED_COLLECTION_ID } from '@/lib/tracking/collections';
 import { element } from './dom';
-import { mergeNotes } from './job-card';
+import { overriddenFields, type EditableField } from '@/lib/extraction/overrides';
+import { contractLengthLabel, mergeNotes } from './job-card';
 import { describeHardRequirement, renderScorePanel } from './score-panel';
 
 /**
@@ -48,11 +49,31 @@ function salaryValue(job: JobRecord): string | null {
   return range ? `${job.salaryText} (${range}${currency ? ` ${currency}` : ''})` : job.salaryText;
 }
 
+/** Detail labels for the fields the user can correct, so an edited one can say so. */
+const EDITED_LABELS: Partial<Record<string, EditableField>> = {
+  Title: 'title',
+  Company: 'company',
+  Location: 'location',
+  'Work arrangement': 'workArrangement',
+  Salary: 'salary',
+  'Employment type': 'employmentType',
+  Contract: 'contractType',
+  'Contract length': 'contractLength',
+  IR35: 'ir35',
+  Seniority: 'seniority',
+  Industry: 'industry',
+  'About the company': 'companySummary',
+  'Visa sponsorship': 'visaSponsorship',
+  Posted: 'postedDate',
+};
+
 function overview(context: JobDetailsContext): HTMLElement {
   const { job } = context;
   const list = element('dl', 'detail-list');
+  const edited = new Set(overriddenFields(job.overrides));
   const add = (label: string, value: string | Node | null | undefined) => {
-    list.append(element('dt', undefined, label));
+    const field = EDITED_LABELS[label];
+    list.append(element('dt', undefined, field && edited.has(field) ? `${label} (edited)` : label));
     const cell = element('dd');
     if (value instanceof Node) cell.append(value);
     else cell.textContent = value || '—';
@@ -84,10 +105,20 @@ function overview(context: JobDetailsContext): HTMLElement {
   add('Salary', salaryValue(job) ?? (job.llm ? 'Not stated' : notStated(job, 'salary')));
   add('Employment type', job.employmentType);
   add('Contract', job.contractType);
+  // IR35 and length only mean something for contracts; a permanent role's Details doesn't list them.
+  const contractLike = Boolean(job.ir35 || job.contractLength || /contract|freelance|temporary|fixed[- ]term/i.test(`${job.contractType ?? ''} ${job.employmentType ?? ''}`));
+  if (contractLike) {
+    add('Contract length', job.contractLength ? `${contractLengthLabel(job.contractLength)} (“${job.contractLength.text}”)` : notStated(job, 'the contract length'));
+    add('IR35', job.ir35 ? `${job.ir35.status === 'outside' ? 'Outside' : 'Inside'} IR35 (“${job.ir35.evidence}”)` : notStated(job, 'the IR35 status'));
+  }
   add('Seniority', job.seniority);
   add('Industry', job.industry ?? notStated(job, 'the industry'));
   add('About the company', job.companySummary ?? notStated(job, 'what the company does'));
   add('Visa sponsorship', visa);
+  if (job.clearanceEligibility) {
+    const { level, evidence } = job.clearanceEligibility;
+    add('Clearance eligibility', `${level ? `Eligible for ${level}` : 'Eligible for clearance'} (“${evidence}”)`);
+  }
   add('Posted', job.postedDate);
   add('First seen', date(job.firstSeenAt));
   add('Last read', date(job.extractionTimestamp));

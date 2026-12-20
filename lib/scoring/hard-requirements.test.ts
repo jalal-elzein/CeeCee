@@ -36,9 +36,15 @@ describe('evaluateHardRequirement', () => {
       expect(evaluate(yoe(5, null))).toBe('unevaluated');
     });
 
-    it('passes when no minimum is stated, even with a blank profile', () => {
-      expect(evaluate(yoe(null, 5))).toBe('pass');
-      expect(evaluate(yoe(null, null))).toBe('pass');
+    it('never calls a preferred-only requirement met when the profile doesn’t say', () => {
+      expect(evaluate(yoe(null, 5))).toBe('unevaluated');
+    });
+
+    it('marks a preferred level the user lacks as short, never failed', () => {
+      expect(evaluate(yoe(null, 5), { yearsOfExperience: 3 })).toBe('short');
+      expect(evaluate(yoe(null, 5), { yearsOfExperience: 6 })).toBe('exceeds');
+      // With a minimum met, missing the preferred level is still a pass.
+      expect(evaluate(yoe(2, 5), { yearsOfExperience: 3 })).toBe('pass');
     });
   });
 
@@ -51,9 +57,10 @@ describe('evaluateHardRequirement', () => {
       expect(evaluate(education('bachelor', 'doctorate'), { educationLevel: 'doctorate' })).toBe('exceeds');
     });
 
-    it('treats a preferred-only degree as never gating', () => {
+    it('treats a preferred-only degree as never gating, and never as met when it isn’t', () => {
       // "Master's preferred"
-      expect(evaluate(education(null, 'master'), { educationLevel: 'bachelor' })).toBe('pass');
+      expect(evaluate(education(null, 'master'), { educationLevel: 'bachelor' })).toBe('short');
+      expect(evaluate(education(null, 'master'), { educationLevel: 'doctorate' })).toBe('exceeds');
     });
 
     it('ignores values that are not on the ladder', () => {
@@ -90,5 +97,36 @@ describe('evaluateHardRequirement', () => {
       expect(evaluate(clearance, { clearances: ['SC'], credentials: [] })).toBe('pass');
       expect(evaluate(clearance, { credentials: ['SC'] })).toBe('unevaluated');
     });
+  });
+});
+
+describe('clearances', () => {
+  const clearance = (minimum: string[] | null, preferred: string[] | null = null): HardRequirement => ({ dimension: 'clearance', minimum, preferred });
+
+  it('never counts a clearance as met when the profile names none', () => {
+    // The bug: "SC preferred" showed as matched for someone who'd said nothing about clearances.
+    expect(evaluate(clearance(null, ['SC']))).toBe('unevaluated');
+    expect(evaluate(clearance(['SC']))).toBe('unevaluated');
+  });
+
+  it('fails a required clearance, and marks a preferred one short, for someone who holds none', () => {
+    expect(evaluate(clearance(['SC']), { holdsNoClearance: true })).toBe('fail');
+    expect(evaluate(clearance(null, ['SC']), { holdsNoClearance: true })).toBe('short');
+  });
+
+  it('compares levels within a country: a higher clearance meets a lower one', () => {
+    expect(evaluate(clearance(['SC']), { clearances: ['DV'] })).toBe('pass');
+    expect(evaluate(clearance(['DV']), { clearances: ['SC clearance'] })).toBe('fail');
+    expect(evaluate(clearance(['Secret']), { clearances: ['Top Secret'] })).toBe('pass');
+    expect(evaluate(clearance(null, ['TS/SCI']), { clearances: ['Secret'] })).toBe('short');
+  });
+
+  it('never lets one country’s clearance meet another’s', () => {
+    expect(evaluate(clearance(['Secret']), { clearances: ['DV'] })).toBe('fail');
+  });
+
+  it('compares a clearance outside the known schemes by name', () => {
+    expect(evaluate(clearance(['Agency Badge']), { clearances: ['agency badge'] })).toBe('pass');
+    expect(evaluate(clearance(['NATO Secret']), { clearances: ['Secret'] })).toBe('fail');
   });
 });

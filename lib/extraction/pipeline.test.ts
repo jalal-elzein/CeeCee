@@ -88,3 +88,35 @@ describe('buildJobRecord', () => {
     expect(buildJobRecord({ page: fixturePage('linkedin-view-4469731943'), entries: [] }).hardRequirements).toEqual([]);
   });
 });
+
+describe('Jobright postings', () => {
+  const VERISK = 'jobright-ai-jobs-info-6b22978093b485be5433f08d';
+  const C3 = 'jobright-ai-jobs-info-6a3ec00c122f340d29cf4788';
+  const NUCLEUS = 'jobright-ai-jobs-info-6b22dfa21088b4cc18e45164';
+  const build = (fixture: string) => buildJobRecord({ page: fixturePage(fixture), entries: [] });
+
+  it('takes the title, company, location and hours from the page’s structured data, not the tab title', () => {
+    expect(build(VERISK)).toMatchObject({ title: 'Data Scientist', company: 'Verisk', location: 'London, England', employmentType: 'Full-time', postedDate: '2026-12-16' });
+    expect(build(C3)).toMatchObject({ title: 'Data Scientist - Defence', company: 'C3 AI', location: 'London, England', employmentType: 'Full-time' });
+    expect(build(NUCLEUS)).toMatchObject({ title: 'AI Developer', company: 'Nucleus Financial', location: 'United Kingdom', workArrangement: 'remote' });
+  });
+
+  it('keeps the facts the header lists for the full read: arrangement, seniority and pay', () => {
+    expect(fixturePage(VERISK).header).toEqual(expect.stringContaining('Hybrid\nEntry Level\n£40K/yr - £50K/yr'));
+    expect(fixturePage(C3).header).toEqual(expect.stringContaining('Onsite\nMid Level'));
+  });
+
+  it('splits the posting into sections and stops before the company panels', () => {
+    const record = build(VERISK);
+    expect(record.sections.map((section) => section.kind)).toEqual(expect.arrayContaining(['responsibilities', 'required', 'benefits']));
+    expect(record.rawDescription).not.toMatch(/Leadership Team|Recent News|Total Funding/);
+  });
+
+  it('keeps nothing the board shows about the reader', () => {
+    for (const fixture of [VERISK, C3, NUCLEUS]) {
+      const page = fixturePage(fixture);
+      const everything = [page.markdown, page.header ?? '', build(fixture).rawDescription].join('\n');
+      expect(everything).not.toMatch(/good match|email credits|connections|Insider Connection|Represents the skills you have|Skill\s*\d+%/i);
+    }
+  });
+});

@@ -93,6 +93,11 @@ export async function mountProfileDetails(container: HTMLElement): Promise<void>
       <div data-list-field="fieldsOfStudy"></div>
       <div data-list-field="credentials"></div>
       <div data-list-field="clearances"></div>
+      <label class="check">
+        <input type="checkbox" id="profile-no-clearance" />
+        I don't hold any security clearance
+      </label>
+      <p class="hint">Tick this rather than leaving clearances blank: blank means CeeCee can't check clearance requirements, while this lets a job that requires one count against you.</p>
       <div class="field">
         <label for="profile-years-of-experience">Years of professional experience</label>
         <p id="profile-years-hint" class="hint">Your total across all roles.</p>
@@ -120,6 +125,7 @@ export async function mountProfileDetails(container: HTMLElement): Promise<void>
 
   const educationSelect = container.querySelector<HTMLSelectElement>('#profile-education-level')!;
   const yearsInput = container.querySelector<HTMLInputElement>('#profile-years-of-experience')!;
+  const noClearance = container.querySelector<HTMLInputElement>('#profile-no-clearance')!;
   const yearsError = container.querySelector<HTMLParagraphElement>('#profile-years-error')!;
   const saveButton = container.querySelector<HTMLButtonElement>('#profile-save')!;
   const statusEl = container.querySelector<HTMLParagraphElement>('#profile-status')!;
@@ -155,6 +161,8 @@ export async function mountProfileDetails(container: HTMLElement): Promise<void>
   }
 
   educationSelect.value = details.educationLevel ?? '';
+  noClearance.checked = details.holdsNoClearance === true;
+  noClearance.addEventListener('change', markChanged);
   yearsInput.value = details.yearsOfExperience === undefined ? '' : String(details.yearsOfExperience);
   educationSelect.addEventListener('change', markChanged);
   yearsInput.addEventListener('input', () => {
@@ -196,6 +204,7 @@ export async function mountProfileDetails(container: HTMLElement): Promise<void>
       ) as Pick<ProfileDetails, ListField>),
       educationLevel: (educationSelect.value || undefined) as EducationLevel | undefined,
       yearsOfExperience: years,
+      holdsNoClearance: noClearance.checked,
     };
 
     saveButton.disabled = true;

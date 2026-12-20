@@ -16,8 +16,35 @@ describe('parseTitleAndCompany', () => {
     });
   });
 
-  it('handles a dash separator', () => {
-    expect(parseTitleAndCompany('Data Scientist - Acme Corp', null)).toEqual({ title: 'Data Scientist', company: 'Acme Corp' });
+  it('never splits a company off at a dash: dashes are part of job titles', () => {
+    expect(parseTitleAndCompany('Machine Learning Engineer - Computer Vision', null)).toEqual({
+      title: 'Machine Learning Engineer - Computer Vision',
+      company: null,
+    });
+    expect(parseTitleAndCompany('Senior Engineer – Payments | Acme | LinkedIn', null)).toEqual({ title: 'Senior Engineer – Payments', company: 'Acme' });
+    // Boards that do separate with a dash disagree on the order, so neither side is taken as the company.
+    expect(parseTitleAndCompany('Acme - Data Scientist', null)).toEqual({ title: 'Acme - Data Scientist', company: null });
+  });
+
+  it('takes the company from the page title when the heading is the role alone', () => {
+    expect(parseTitleAndCompany('Machine Learning Engineer - Computer Vision | Snap Inc. | LinkedIn', 'Machine Learning Engineer - Computer Vision')).toEqual({
+      title: 'Machine Learning Engineer - Computer Vision',
+      company: 'Snap Inc.',
+    });
+  });
+
+  it('ignores a page title about something other than the role', () => {
+    expect(parseTitleAndCompany('Careers | Acme Jobs', 'Data Scientist')).toEqual({ title: 'Data Scientist', company: null });
+  });
+
+  it('reads "Role @ Company", and never takes the board’s name as the company', () => {
+    expect(parseTitleAndCompany('Data Scientist @ Verisk | Jobright.ai', 'Data Scientist @ Verisk | Jobright.ai')).toEqual({ title: 'Data Scientist', company: 'Verisk' });
+    expect(parseTitleAndCompany('Data Scientist - Defence @ C3 AI | Jobright.ai', null)).toEqual({ title: 'Data Scientist - Defence', company: 'C3 AI' });
+    expect(parseTitleAndCompany('Engineer@Home | Acme', null)).toEqual({ title: 'Engineer@Home', company: 'Acme' });
+  });
+
+  it('drops an unread-count prefix from the page title', () => {
+    expect(parseTitleAndCompany('(3) Data Scientist | Acme | LinkedIn', null)).toEqual({ title: 'Data Scientist', company: 'Acme' });
   });
 
   it('leaves company null when the title has only a role', () => {

@@ -41,6 +41,11 @@ export interface ApplyCuratedSeedResult {
  * Memberships in groups the seed didn't create (proposed at promotion, or
  * the user's) are kept, and links live on the entries that hold them, so
  * promoted entries' links survive untouched.
+ *
+ * An entry the user edited (renamed, re-kinded, re-spelled, removed or
+ * restored) is theirs: it's left exactly as they left it, and never merged
+ * into a curated entry (design doc, "The user has the last word on the
+ * vocabulary").
  */
 export async function applyCuratedSeed(families: readonly CuratedFamily[] = CURATED_FAMILIES): Promise<ApplyCuratedSeedResult> {
   const seedEntries = curatedEntries(families);
@@ -77,8 +82,11 @@ export async function applyCuratedSeed(families: readonly CuratedFamily[] = CURA
     const remap = new Map<string, string>();
     const written: TaxonomyEntry[] = [];
 
+    for (const entry of existing) if (entry.userEdited) claimed.add(entry.id);
+
     for (const seed of seedEntries) {
       const id = curatedEntryId(seed.name);
+      if (existing.some((entry) => entry.id === id && entry.userEdited)) continue;
       const surfaces = [seed.name, ...seed.aliases, ...seed.onet];
       const seedKeys = new Set(surfaces.map(termMatchKey));
 
@@ -130,7 +138,7 @@ export async function applyCuratedSeed(families: readonly CuratedFamily[] = CURA
       // A curated entry the seed no longer contains stops matching: it becomes
       // a candidate like any term the taxonomy hasn't vetted, keeping its
       // occurrence count rather than vanishing.
-      if (entry.source === 'curated') {
+      if (entry.source === 'curated' && !entry.userEdited) {
         if (entry.status === 'candidate' && entry.groupIds.length === 0 && entry.satisfiesIds.length === 0) return [];
         retired += 1;
         return [{ ...entry, status: 'candidate', groupIds: [], satisfiesIds: [] }];

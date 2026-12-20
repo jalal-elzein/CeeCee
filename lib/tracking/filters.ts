@@ -19,6 +19,7 @@ export interface JobFilter {
   stages?: StageFilter[];
   workArrangements?: (WorkArrangement | 'unknown')[];
   visa?: ('offered' | 'not-offered' | 'unknown')[];
+  ir35?: ('inside' | 'outside' | 'unknown')[];
   /** Only jobs whose posting states a salary. */
   salaryStated?: boolean;
   /** Only jobs first seen this many days ago or less. */
@@ -83,6 +84,8 @@ function searchableText(job: JobRecord): string {
       job.industry,
       job.workArrangement,
       job.salaryText,
+      job.contractLength?.text,
+      job.ir35 && `${job.ir35.status} IR35`,
       ...job.extractedTerms.map((term) => term.surfaceForm),
       job.rawDescription,
     ]
@@ -109,6 +112,7 @@ export function isFilterActive(filter: JobFilter): boolean {
       some(filter.stages) ||
       some(filter.workArrangements) ||
       some(filter.visa) ||
+      some(filter.ir35) ||
       filter.salaryStated ||
       filter.seenWithinDays != null ||
       some(filter.mentions) ||
@@ -146,6 +150,7 @@ export function compileFilter(filter: JobFilter, now = Date.now()): (row: Filter
     if (some(filter.stages) && !filter.stages.includes(stage ?? 'not-applied')) return false;
     if (some(filter.workArrangements) && !filter.workArrangements.includes(job.workArrangement ?? 'unknown')) return false;
     if (some(filter.visa) && !filter.visa.includes(job.visaSponsorship?.status ?? 'unknown')) return false;
+    if (some(filter.ir35) && !filter.ir35.includes(job.ir35?.status ?? 'unknown')) return false;
     if (filter.salaryStated && !job.salaryText) return false;
     if (filter.seenWithinDays != null && now - job.firstSeenAt > filter.seenWithinDays * DAY_MS) return false;
     if (mentions && !mentions.every((id) => job.resolvedEntryIds.includes(id))) return false;
@@ -157,6 +162,7 @@ const VERDICTS: readonly VerdictFilter[] = ['worth-applying', 'not-a-match', 'no
 const STAGES: readonly StageFilter[] = ['not-applied', 'applied', 'phone_screen', 'onsite', 'offer', 'rejected'];
 const ARRANGEMENTS: readonly (WorkArrangement | 'unknown')[] = ['remote', 'hybrid', 'on-site', 'unknown'];
 const VISA: readonly ('offered' | 'not-offered' | 'unknown')[] = ['offered', 'not-offered', 'unknown'];
+const IR35: readonly ('inside' | 'outside' | 'unknown')[] = ['inside', 'outside', 'unknown'];
 
 /**
  * A filter read back from storage (a smart collection's `filterJson`, which
@@ -191,6 +197,8 @@ export function normalizeFilter(value: unknown): JobFilter {
   if (arrangements) filter.workArrangements = arrangements;
   const visa = listOf('visa', VISA);
   if (visa) filter.visa = visa;
+  const ir35 = listOf('ir35', IR35);
+  if (ir35) filter.ir35 = ir35;
   if (raw.salaryStated === true) filter.salaryStated = true;
   if (typeof raw.seenWithinDays === 'number' && raw.seenWithinDays > 0) filter.seenWithinDays = raw.seenWithinDays;
   if (Array.isArray(raw.mentions)) {

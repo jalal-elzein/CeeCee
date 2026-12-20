@@ -32,3 +32,6 @@ lib/onet/*.json
 # Raw page captures: contain personal data from a logged-in session.
 # Committed fixtures are the derived markdown under tests/fixtures/markdown.
 tests/fixtures/pages/raw/
+
+TODO.md
+RELEASING.md

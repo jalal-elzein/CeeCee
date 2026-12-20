@@ -69,7 +69,8 @@ async function describeCandidate(candidate: TaxonomyEntry): Promise<PromotionCan
     for (const term of job.extractedTerms) {
       if (term.resolvedEntryId !== candidate.id) continue;
       if (term.surfaceForm !== candidate.canonicalName) spellings.add(term.surfaceForm);
-      if (contexts.length < CONTEXTS_PER_TERM && !contexts.some((context) => context.includes(term.surfaceForm))) {
+      // A term the user added to the job isn't in its text, so has no context to quote.
+      if (term.charOffset >= 0 && contexts.length < CONTEXTS_PER_TERM && !contexts.some((context) => context.includes(term.surfaceForm))) {
         const start = Math.max(0, term.charOffset - CONTEXT_RADIUS);
         const end = term.charOffset + term.surfaceForm.length + CONTEXT_RADIUS;
         contexts.push(job.rawDescription.slice(start, end).replace(/\s+/g, ' ').trim());

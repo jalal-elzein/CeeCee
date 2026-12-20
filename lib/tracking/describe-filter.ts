@@ -25,6 +25,12 @@ const VISA_WORDS: Record<NonNullable<JobFilter['visa']>[number], string> = {
   unknown: 'visa sponsorship not stated',
 };
 
+const IR35_WORDS: Record<NonNullable<JobFilter['ir35']>[number], string> = {
+  inside: 'inside IR35',
+  outside: 'outside IR35',
+  unknown: 'IR35 not stated',
+};
+
 const stageWord = (stage: StageFilter) => (stage === 'not-applied' ? 'not applied' : STAGE_LABELS[stage].toLowerCase());
 
 const either = (words: string[]) => (words.length <= 1 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`);
@@ -49,6 +55,7 @@ export function describeFilter(filter: JobFilter, nameOf: (entryId: string) => s
   if (filter.stages?.length) parts.push(either(filter.stages.map(stageWord)));
   if (filter.workArrangements?.length) parts.push(either(filter.workArrangements.map((arrangement) => ARRANGEMENT_WORDS[arrangement])));
   if (filter.visa?.length) parts.push(either(filter.visa.map((status) => VISA_WORDS[status])));
+  if (filter.ir35?.length) parts.push(either(filter.ir35.map((status) => IR35_WORDS[status])));
   if (filter.salaryStated) parts.push('salary stated');
   if (filter.seenWithinDays != null) parts.push(seenWithin(filter.seenWithinDays));
   if (filter.mentions?.length) parts.push(`mentions ${both(filter.mentions.map((id) => nameOf(id) ?? 'a removed term'))}`);

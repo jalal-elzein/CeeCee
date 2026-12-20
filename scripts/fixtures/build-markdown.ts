@@ -112,6 +112,8 @@ for (const file of readdirSync(RAW_DIR).filter((name) => name.endsWith('.html'))
     `url: ${result.url}`,
     `pageTitle: ${JSON.stringify(result.pageTitle)}`,
     `articleTitle: ${JSON.stringify(result.articleTitle)}`,
+    `header: ${JSON.stringify(result.header ?? null)}`,
+    `structured: ${JSON.stringify(result.structured ?? null)}`,
     '---',
     '',
     redactPersonalData(result.markdown),

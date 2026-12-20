@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HardRequirement, LlmExtraction, LlmFields } from '@/lib/db';
-import { locateAll, mergeExtraction } from './merge';
+import { locateAll, mergeExtraction, withoutCompany } from './merge';
 import { buildJobRecord } from './pipeline';
 import type { MatchableEntry } from './term-matching';
 
@@ -153,6 +153,38 @@ describe('mergeExtraction: fields', () => {
     expect(invented.visaSponsorship).toBeUndefined();
   });
 
+  it('keeps the full read’s IR35 status only when its evidence is in the posting', () => {
+    const grounded = merge(llm({ fields: { ...noFields, ir35: { status: 'inside', evidence: 'We build data platforms' } } }));
+    expect(grounded.ir35).toEqual({ status: 'inside', evidence: 'We build data platforms' });
+    const invented = merge(llm({ fields: { ...noFields, ir35: { status: 'outside', evidence: 'Outside IR35' } } }));
+    expect(invented.ir35).toBeUndefined();
+  });
+
+  it('reads IR35 from the posting’s standard phrasing when the full read has none, or there is no full read', () => {
+    const outside = buildJobRecord({
+      page: { url: 'https://example.com/jobs/2', pageTitle: 'Contract Data Engineer', articleTitle: null, siteName: null, markdown: `${MARKDOWN}\n\n6 month contract, outside IR35.` },
+      entries: ENTRIES,
+      extractedAt: 0,
+    });
+    const expected = { status: 'outside', evidence: 'outside IR35' };
+    expect(mergeExtraction({ ruleBased: outside, llm: null, resolve }).ir35).toEqual(expected);
+    expect(mergeExtraction({ ruleBased: outside, llm: llm({ fields: noFields }), resolve }).ir35).toEqual(expected);
+  });
+
+  it('keeps clearance eligibility only when its evidence is in the posting', () => {
+    expect(merge(llm({ fields: { ...noFields, clearanceEligibility: { level: 'SC', evidence: 'We build data platforms' } } })).clearanceEligibility).toEqual({
+      level: 'SC',
+      evidence: 'We build data platforms',
+    });
+    expect(merge(llm({ fields: { ...noFields, clearanceEligibility: { level: 'SC', evidence: 'Must be SC eligible' } } })).clearanceEligibility).toBeUndefined();
+  });
+
+  it('takes the contract length from the LLM', () => {
+    const length = { text: '6 month contract', months: 6 };
+    expect(merge(llm({ fields: { ...noFields, contractLength: length } })).contractLength).toEqual(length);
+    expect(merge(null).contractLength).toBeUndefined();
+  });
+
   it('takes the work arrangement from the LLM', () => {
     expect(merge(llm({ fields: { ...noFields, workArrangement: 'remote' } })).workArrangement).toBe('remote');
   });
@@ -221,5 +253,43 @@ describe('mergeExtraction: without an LLM layer', () => {
     expect(merged.hardRequirements).toEqual([]);
     expect(merged.extractionNotes).toBeUndefined();
     expect(merged.llm).toBeUndefined();
+  });
+});
+
+describe('withoutCompany', () => {
+  it('trims a company left on the title, before or after it', () => {
+    expect(withoutCompany('Data Scientist - Acme Corp', 'Acme Corp')).toBe('Data Scientist');
+    expect(withoutCompany('Acme Corp – Data Scientist', 'Acme Corp')).toBe('Data Scientist');
+    expect(withoutCompany('Data Scientist at Acme Corp', 'acme corp')).toBe('Data Scientist');
+  });
+
+  it('keeps a dash that belongs to the role', () => {
+    expect(withoutCompany('Machine Learning Engineer - Computer Vision', 'Snap Inc.')).toBe('Machine Learning Engineer - Computer Vision');
+    expect(withoutCompany('Data Engineer - Acme Payments', 'Acme')).toBe('Data Engineer - Acme Payments');
+    expect(withoutCompany('Data Scientist', null)).toBe('Data Scientist');
+  });
+});
+
+describe('a title with a dash', () => {
+  it('keeps the role whole and takes the company from the full read', () => {
+    const page = buildJobRecord({
+      page: { url: 'https://example.com/jobs/3', pageTitle: 'Machine Learning Engineer - Computer Vision', articleTitle: null, siteName: null, markdown: MARKDOWN },
+      entries: ENTRIES,
+      extractedAt: 0,
+    });
+    expect(page).toMatchObject({ title: 'Machine Learning Engineer - Computer Vision', company: null });
+    const merged = mergeExtraction({ ruleBased: page, llm: llm({ fields: { ...noFields, company: 'Snap Inc.' } }), resolve });
+    expect(merged).toMatchObject({ title: 'Machine Learning Engineer - Computer Vision', company: 'Snap Inc.' });
+    expect(merged.extractionNotes?.disagreements).toEqual([]);
+  });
+
+  it('drops the company from a "Role - Company" title once the full read names it', () => {
+    const page = buildJobRecord({
+      page: { url: 'https://example.com/jobs/4', pageTitle: 'Data Scientist - Acme Corp', articleTitle: null, siteName: null, markdown: MARKDOWN },
+      entries: ENTRIES,
+      extractedAt: 0,
+    });
+    const merged = mergeExtraction({ ruleBased: page, llm: llm({ fields: { ...noFields, title: 'Data Scientist', company: 'Acme Corp' } }), resolve });
+    expect(merged).toMatchObject({ title: 'Data Scientist', company: 'Acme Corp' });
   });
 });

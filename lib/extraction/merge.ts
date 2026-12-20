@@ -9,6 +9,9 @@ import {
   type LlmExtraction,
   type PageFields,
 } from '@/lib/db';
+import { detectIr35 } from './ir35';
+import { applyOverrides } from './overrides';
+import { salaryRangeOf } from './pipeline';
 import { isTermBearing, resolvedEntryIdsOf, scoreConfidence, termSectionOf, type JobRecordDraft } from './pipeline';
 
 /**
@@ -196,6 +199,19 @@ export function pageFieldsOf(record: Pick<JobRecordDraft, 'pageFields' | 'title'
   return record.pageFields ?? { title: record.title, company: record.company, location: record.location ?? null, postedDate: record.postedDate ?? null };
 }
 
+/**
+ * A title with the company still attached ("Data Scientist - Acme", "Acme –
+ * Data Scientist", "Data Scientist at Acme"), as some boards title their
+ * pages, loses it once the company is known. A dash inside the role stays.
+ */
+export function withoutCompany(title: string, company: string | null): string {
+  if (!company) return title;
+  const name = escapeRegExp(company.trim()).replace(/\s+/g, '\\s+');
+  const trailing = new RegExp(`^(.+?)\\s+(?:[-–—|:]|at|@)\\s+${name}\\.?$`, 'iu');
+  const leading = new RegExp(`^${name}\\s*[-–—|:]\\s+(.+)$`, 'iu');
+  return (trailing.exec(title)?.[1] ?? leading.exec(title)?.[1] ?? title).trim();
+}
+
 export function mergeExtraction(input: MergeInput): JobRecordDraft {
   const { ruleBased, llm } = input;
   const page = pageFieldsOf(ruleBased);
@@ -208,38 +224,41 @@ export function mergeExtraction(input: MergeInput): JobRecordDraft {
     if (fromPage && fromLlm && !sameValue(fromPage, fromLlm)) disagreements.push({ field: name, page: fromPage, llm: fromLlm });
     return fromPage ?? fromLlm;
   };
-  const title = field('title');
   const company = field('company');
+  const fullTitle = field('title');
+  const title = fullTitle && withoutCompany(fullTitle, company);
   const location = field('location');
 
   const { terms, ungrounded: ungroundedTerms } = mergeTerms(input);
   const { requirements, ungrounded: ungroundedRequirements } = mergeHardRequirements(ruleBased, llm);
 
-  const salary = llm?.fields.salary ?? null;
+  // The page's structured data is the site's own statement, so it comes before the full read's reading.
+  const salary = page.salary ?? llm?.fields.salary ?? null;
   // Like a hard requirement, visa sponsorship stands only if its evidence is in the posting.
   const visa = llm?.fields.visaSponsorship ?? null;
   const visaSponsorship = visa && locateAll(ruleBased.rawDescription, visa.evidence).length > 0 ? visa : undefined;
+  // IR35 the same way; when the full read has nothing grounded, CeeCee's own rule reads the standard phrasings.
+  const llmIr35 = llm?.fields.ir35 ?? null;
+  const eligibility = llm?.fields.clearanceEligibility ?? null;
+  const ir35 = (llmIr35 && locateAll(ruleBased.rawDescription, llmIr35.evidence).length > 0 ? llmIr35 : null) ?? detectIr35(ruleBased.rawDescription);
   const merged: JobRecordDraft = {
     ...ruleBased,
     title,
     company,
     location: location ?? undefined,
     postedDate: page.postedDate ?? undefined,
-    employmentType: llm?.fields.employmentType ?? undefined,
+    employmentType: page.employmentType ?? llm?.fields.employmentType ?? undefined,
     seniority: llm?.fields.seniority ?? undefined,
-    contractType: llm?.fields.contractType ?? undefined,
+    contractType: page.contractType ?? llm?.fields.contractType ?? undefined,
     industry: llm?.fields.industry ?? undefined,
     companySummary: llm?.fields.companySummary ?? undefined,
-    workArrangement: llm?.fields.workArrangement ?? undefined,
+    workArrangement: page.workArrangement ?? llm?.fields.workArrangement ?? undefined,
     visaSponsorship,
+    ir35: ir35 ?? undefined,
+    contractLength: llm?.fields.contractLength ?? undefined,
+    clearanceEligibility: eligibility && locateAll(ruleBased.rawDescription, eligibility.evidence).length > 0 ? eligibility : undefined,
     salaryText: salary?.text,
-    salaryRange: salary
-      ? {
-          ...(salary.min !== null && { min: salary.min }),
-          ...(salary.max !== null && { max: salary.max }),
-          ...(salary.currency !== null && { currency: salary.currency }),
-        }
-      : undefined,
+    salaryRange: salaryRangeOf(salary),
     hardRequirements: requirements,
     extractedTerms: terms,
     resolvedEntryIds: resolvedEntryIdsOf(terms),
@@ -252,5 +271,6 @@ export function mergeExtraction(input: MergeInput): JobRecordDraft {
   let confidence = scoreConfidence({ title, company, location, sections: merged.sections, rawDescription: merged.rawDescription });
   confidence -= 0.1 * disagreements.length;
   if (llm && llm.terms.length > 0 && ungroundedTerms / llm.terms.length > 0.5) confidence -= 0.1;
-  return { ...merged, extractionConfidence: Number(Math.min(1, Math.max(0, confidence)).toFixed(2)) };
+  // The user's corrections come last: whatever the page and the full read say, theirs stands.
+  return applyOverrides({ ...merged, extractionConfidence: Number(Math.min(1, Math.max(0, confidence)).toFixed(2)) });
 }

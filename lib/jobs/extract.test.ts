@@ -42,6 +42,34 @@ beforeEach(async () => {
 });
 
 describe('extractPosting', () => {
+  it('shows the full read the page header, and accepts a salary quoted from it', async () => {
+    const VERISK = 'jobright-ai-jobs-info-6b22978093b485be5433f08d';
+    const { provider, extractJobPosting } = fakeProvider(async () =>
+      reply({ fields: { ...reply().fields, employmentType: null, workArrangement: 'hybrid', seniority: 'Entry', salary: { text: '£40K/yr - £50K/yr', min: 40000, max: 50000, currency: 'GBP' } } }),
+    );
+    const result = await extractPosting(fixturePage(VERISK), provider);
+
+    expect(extractJobPosting.mock.calls[0]![0].head).toContain('Hybrid\nEntry Level\n£40K/yr - £50K/yr');
+    expect(await db.jobs.get(result.record.id)).toMatchObject({
+      company: 'Verisk',
+      workArrangement: 'hybrid',
+      seniority: 'Entry',
+      // The structured data's hours win over the full read's.
+      employmentType: 'Full-time',
+      salaryText: '£40K/yr - £50K/yr',
+    });
+  });
+
+  it('keeps a contract length only when the posting says it word for word', async () => {
+    const answer = (text: string) => reply({ fields: { ...reply().fields, contractLength: { text, months: 6 } } });
+    const invented = await extractPosting(fixturePage(CALYPTUS), fakeProvider(async () => answer('6 month contract')).provider);
+    expect((await db.jobs.get(invented.record.id))?.contractLength).toBeUndefined();
+
+    // Any phrase from the posting stands in for one stating a length.
+    const grounded = await extractPosting(fixturePage(CALYPTUS), fakeProvider(async () => answer('recommendation systems')).provider, { fresh: true });
+    expect((await db.jobs.get(grounded.record.id))?.contractLength).toEqual({ text: 'recommendation systems', months: 6 });
+  });
+
   it('re-extracts from scratch when asked, keeping the job and what is tracked about it', async () => {
     const { provider, extractJobPosting } = fakeProvider(async () => reply());
     const first = await extractPosting(fixturePage(CALYPTUS), provider);

@@ -43,12 +43,15 @@ const inFlight = new Map<string, Promise<LlmExtraction>>();
 function groundFields(fields: LlmFields, page: ReadablePage, head: string, description: string): LlmFields {
   const pageText = [page.pageTitle, head, description].join('\n');
   const onPage = (value: string | null) => (value && locateAll(pageText, value).length > 0 ? value : null);
+  // Boards state pay and contract terms in the header as often as in the text.
+  const postingText = [page.header ?? '', description].join('\n');
   return {
     ...fields,
     title: onPage(fields.title),
     company: onPage(fields.company),
     location: onPage(fields.location),
-    salary: fields.salary && locateAll(description, fields.salary.text).length > 0 ? fields.salary : null,
+    salary: fields.salary && locateAll(postingText, fields.salary.text).length > 0 ? fields.salary : null,
+    contractLength: fields.contractLength && locateAll(postingText, fields.contractLength.text).length > 0 ? fields.contractLength : null,
   };
 }
 
@@ -57,7 +60,8 @@ async function readWithLlm(provider: LlmProvider, draft: JobRecordDraft, content
   const pending = inFlight.get(key);
   if (pending) return pending;
 
-  const { head } = segmentPosting(page.markdown);
+  // The page header carries the facts boards list beside the title (hybrid, seniority, pay).
+  const head = [page.header, segmentPosting(page.markdown).head].filter(Boolean).join('\n\n');
   const call = provider
     .extractJobPosting(
       {

@@ -92,6 +92,42 @@ body {
   gap: 0.4rem;
 }
 
+.tracking {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.collection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.collection-add {
+  padding: 0.25rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.new-collection {
+  display: flex;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.new-collection input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.82rem;
+  border-radius: var(--radius-pill);
+}
+
+.collection-message:empty {
+  display: none;
+}
+
 .section-title,
 .group-title {
   font-size: 0.78rem;

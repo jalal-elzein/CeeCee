@@ -31,6 +31,21 @@ export interface VisaSponsorship {
   evidence: string;
 }
 
+/** A UK contract's IR35 status, in the posting's own words. */
+export interface Ir35Status {
+  status: 'inside' | 'outside';
+  /** Must appear verbatim in the posting, like visa sponsorship's. */
+  evidence: string;
+}
+
+/** How long a contract or temporary role runs. */
+export interface ContractLength {
+  /** The posting's words ("initial 6-month contract"), grounded like salary. */
+  text: string;
+  /** The model's reading of it in months; the shortest end of a range. Null when it can't be put in months. */
+  months: number | null;
+}
+
 export interface LlmFields {
   title: string | null;
   company: string | null;
@@ -47,8 +62,26 @@ export interface LlmFields {
   industry?: string | null;
   /** One sentence on what the employer does, written by the model from the posting, so not grounded word for word. */
   companySummary?: string | null;
+  /** Absent on reads made before it was asked for. */
+  ir35?: Ir35Status | null;
+  /** Absent on reads made before it was asked for. */
+  contractLength?: ContractLength | null;
+  /** Absent on reads made before it was asked for. */
+  clearanceEligibility?: ClearanceEligibility | null;
   /** `text` appears verbatim in the posting; the numbers are the model's reading of it. */
   salary: { text: string; min: number | null; max: number | null; currency: string | null } | null;
+}
+
+/**
+ * The posting asks that candidates be eligible for, or able to obtain, a
+ * clearance, without requiring one already held: mostly a matter of
+ * nationality and residency, so it's shown, not scored.
+ */
+export interface ClearanceEligibility {
+  /** "SC", "DV"… when the posting names one. */
+  level: string | null;
+  /** The posting's own words; must appear verbatim, like visa sponsorship's. */
+  evidence: string;
 }
 
 /**
@@ -91,6 +124,11 @@ export interface PageFields {
   company: string | null;
   location: string | null;
   postedDate: string | null;
+  /** From the page's structured JobPosting, when it states them. Absent on jobs read before CeeCee read structured data. */
+  employmentType?: string | null;
+  contractType?: string | null;
+  workArrangement?: WorkArrangement | null;
+  salary?: { text: string; min: number | null; max: number | null; currency: string | null } | null;
 }
 
 export interface JobSection {
@@ -109,7 +147,45 @@ export interface ExtractedTerm {
   /** Nullable by design: unresolved terms wait for the taxonomy to catch up. */
   resolvedEntryId?: string | null;
   /** Which pass found it. Absent on terms saved before the LLM pass existed, which were all taxonomy matches. */
-  source?: 'taxonomy' | 'llm';
+  /** `user`: added by the user to this job; it isn't in the posting, so its offset is -1. */
+  source?: 'taxonomy' | 'llm' | 'user';
+}
+
+/**
+ * The user's own values for a job's facts, applied after the page and the
+ * full read (design doc, "The user has the last word on a job's facts").
+ * Null means the user cleared the field ("not stated"); an absent field
+ * means "use what was extracted".
+ */
+export interface JobOverrides {
+  title?: string | null;
+  company?: string | null;
+  location?: string | null;
+  seniority?: string | null;
+  employmentType?: string | null;
+  contractType?: string | null;
+  contractLength?: ContractLength | null;
+  workArrangement?: WorkArrangement | null;
+  salary?: { text: string; min: number | null; max: number | null; currency: string | null } | null;
+  visaSponsorship?: VisaSponsorship['status'] | null;
+  ir35?: Ir35Status['status'] | null;
+  industry?: string | null;
+  companySummary?: string | null;
+  /** ISO date. */
+  postedDate?: string | null;
+  /**
+   * The user's decision on a skill, by taxonomy entry ID: count it as
+   * required or a nice-to-have, or not at all. A skill the posting doesn't
+   * mention is added with `name` as its text.
+   */
+  skills?: Record<string, SkillDecision>;
+  /** Replaces the extracted hard requirements entirely. */
+  hardRequirements?: HardRequirement[];
+}
+
+export interface SkillDecision {
+  name: string;
+  section: 'required' | 'preferred' | 'removed';
 }
 
 export interface JobRecord {
@@ -128,6 +204,12 @@ export interface JobRecord {
   industry?: string;
   /** One sentence on what the employer does, from the full read: a summary, not a quote. */
   companySummary?: string;
+  /** From the full read, or from CeeCee's own rule when the posting uses a standard phrasing. */
+  ir35?: Ir35Status;
+  /** From the full read. */
+  contractLength?: ContractLength;
+  /** From the full read: the posting asks for eligibility for a clearance, not one already held. */
+  clearanceEligibility?: ClearanceEligibility;
   salaryRange?: { min?: number; max?: number; currency?: string };
   /** The salary as the posting wrote it. */
   salaryText?: string;
@@ -161,6 +243,8 @@ export interface JobRecord {
   pageFields?: PageFields;
   llm?: LlmExtraction;
   extractionNotes?: ExtractionNotes;
+  /** The user's corrections, kept across re-extraction and applied last. */
+  overrides?: JobOverrides;
   /**
    * SHA-256 of `rawDescription` with whitespace collapsed. Detects an
    * unchanged posting on revisit (the extraction cache) and, scoped to
@@ -205,6 +289,11 @@ export interface TaxonomyEntry {
   caseSensitive?: boolean;
   /** When the entry was promoted from candidate, for listing what the vocabulary learned. */
   promotedAt?: number;
+  /**
+   * The user renamed it, changed its kind or spellings, removed or restored
+   * it. Re-applying the curated seed leaves such an entry as the user left it.
+   */
+  userEdited?: boolean;
 }
 
 /** A set of interchangeable peers within one category (design doc, "Substitution groups"). */
@@ -240,7 +329,15 @@ export interface TermRequirementResult {
 }
 
 /** Three outcomes plus "can't tell" (design doc, "Three outcomes per requirement, not two"). */
-export type HardRequirementOutcome = 'fail' | 'pass' | 'exceeds' | 'unevaluated';
+/**
+ * - `fail`: below a stated minimum; fails the verdict.
+ * - `pass`: meets the minimum (and there's no preferred level, or it isn't met).
+ * - `exceeds`: meets the preferred level.
+ * - `short`: nothing is required, and the preferred level isn't met: a
+ *   nice-to-have the user lacks, which never gates.
+ * - `unevaluated`: the profile doesn't say, so it can't be judged.
+ */
+export type HardRequirementOutcome = 'fail' | 'pass' | 'exceeds' | 'short' | 'unevaluated';
 
 export interface HardRequirementResult {
   dimension: HardRequirementDimension;
@@ -362,8 +459,14 @@ export interface UserProfile {
   fieldsOfStudy: string[];
   /** Global total only — per-skill years aren't collected yet (design doc, "Scoped YOE is stored but does not gate"). */
   yearsOfExperience?: number;
-  /** A set, not a ladder: clearances aren't reliably ordinal across jurisdictions. */
+  /** Levels within a country's scheme (design doc, "Clearances are levels within a country"). */
   clearances: string[];
+  /**
+   * The user said they hold no security clearance, so a required clearance
+   * fails rather than going unchecked. An empty `clearances` alone means
+   * "not provided".
+   */
+  holdsNoClearance?: boolean;
   /** Drives taxonomy seeding (design doc, "Seeding from O*NET"). Stored with occupation codes, since that's what seeding keys on. */
   targetJobs: TargetJob[];
   targetIndustries: string[];

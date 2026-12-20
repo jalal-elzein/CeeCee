@@ -114,6 +114,8 @@ export async function saveProfileDetails(details: ProfileDetails): Promise<void>
       (Object.keys(LIST_FIELD_CATEGORIES) as ListField[]).map((field) => [field, cleanTerms(details[field])]),
     ),
   };
+  // Listing a clearance and saying you hold none can't both be true: the list wins.
+  cleaned.holdsNoClearance = cleaned.clearances.length === 0 && details.holdsNoClearance === true ? true : undefined;
 
   const termsToRegister: ProfileTerm[] = (Object.entries(LIST_FIELD_CATEGORIES) as [ListField, TermCategory | null][])
     .filter((entry): entry is [ListField, TermCategory] => entry[1] !== null)

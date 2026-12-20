@@ -90,6 +90,10 @@ const CHROME_AFTER = [
   /^chart$/i,
   /^show (more|less)$/i,
   /^report this (job|listing)/i,
+  // Company panels boards append after the posting (Jobright: funding rounds, executives, press).
+  /^funding$/i,
+  /^leadership team$/i,
+  /^recent news$/i,
 ];
 
 /** Chrome that appears before the posting starts. */

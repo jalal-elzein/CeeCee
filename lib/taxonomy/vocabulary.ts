@@ -5,9 +5,11 @@ import { addToNeverPromote, neverPromote } from './promotion';
 import { CURRENT_TAXONOMY_VERSION } from './version';
 
 /**
- * The user's controls over what the vocabulary learned (design doc,
- * "Groups are user-editable"): reviewing groups the LLM proposed, removing
- * learned terms, and the never-promote list. Callers re-match and re-score
+ * The user's controls over the vocabulary (design doc, "Groups are
+ * user-editable" and "The user has the last word on the vocabulary"):
+ * reviewing groups the LLM proposed, the never-promote list, and editing
+ * any term, whatever its source: renaming it, changing its kind and its
+ * other spellings, removing and restoring it. Callers re-match and re-score
  * saved jobs afterwards, since each of these changes scores.
  */
 
@@ -37,6 +39,23 @@ export interface CandidateView {
   postings: number;
   /** On the never-learn list, so it won't be learned automatically. */
   blocked: boolean;
+}
+
+/** Where a term stands: matched and scored, seen in postings but not learned, or taken out by the user. */
+export type TermState = 'active' | 'candidate' | 'removed';
+
+export interface TermView {
+  id: string;
+  name: string;
+  category: TermCategory | null;
+  aliases: string[];
+  source: TaxonomyEntry['source'];
+  state: TermState;
+  /** Saved postings that mention it. */
+  postings: number;
+  groups: string[];
+  satisfies: string[];
+  edited: boolean;
 }
 
 export type AddTermResult = { added: true; name: string } | { added: false; name: string; existing: string };
@@ -159,27 +178,139 @@ export async function listLearnedTerms(): Promise<LearnedTermView[]> {
     }));
 }
 
-/**
- * Takes a learned term back out of the vocabulary: it becomes a candidate
- * again, loses its groups and links, and goes on the never-promote list so
- * it isn't simply re-learned. Groups it alone was linked into are removed.
- */
-export async function unlearnTerm(entryId: string): Promise<void> {
+/** Every term in the vocabulary and every candidate, by name, for the term manager. */
+export async function listAllTerms(): Promise<TermView[]> {
+  const [entries, groups, blocked] = await Promise.all([db.taxonomyEntries.toArray(), db.taxonomyGroups.toArray(), neverPromote.getValue()]);
+  const blockedKeys = new Set(blocked.map(termMatchKey));
+  const names = new Map(entries.map((entry) => [entry.id, entry.canonicalName]));
+  const groupNames = new Map(groups.map((group) => [group.id, group.status === 'proposed' ? `${group.name} (proposed)` : group.name]));
+  return entries
+    .map((entry): TermView => ({
+      id: entry.id,
+      name: entry.canonicalName,
+      category: entry.category,
+      aliases: entry.aliases,
+      source: entry.source,
+      state:
+        entry.status === 'active'
+          ? 'active'
+          : [entry.canonicalName, ...entry.aliases].some((name) => blockedKeys.has(termMatchKey(name)))
+            ? 'removed'
+            : 'candidate',
+      postings: entry.occurrenceCount,
+      groups: entry.groupIds.map((id) => groupNames.get(id)).filter((name): name is string => Boolean(name)),
+      satisfies: entry.satisfiesIds.map((id) => names.get(id)).filter((name): name is string => Boolean(name)),
+      edited: entry.userEdited === true,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+}
+
+async function entryOrThrow(entryId: string): Promise<TaxonomyEntry> {
   const entry = await db.taxonomyEntries.get(entryId);
-  if (!entry) return;
+  if (!entry) throw new Error('That term no longer exists.');
+  return entry;
+}
+
+/** Refuses a name or spelling another term in the vocabulary already has: two terms matching the same text would compete. */
+async function assertNamesFree(names: readonly string[], ownerId: string): Promise<void> {
+  const active = await db.taxonomyEntries.where('status').equals('active').toArray();
+  for (const name of names) {
+    const key = termMatchKey(name);
+    const owner = active.find((entry) => entry.id !== ownerId && [entry.canonicalName, ...entry.aliases].some((other) => termMatchKey(other) === key));
+    if (owner) throw new Error(`“${name}” already belongs to “${owner.canonicalName}”.`);
+  }
+}
+
+/** Distinct by match key, dropping any that match `exclude`. */
+function distinctNames(names: readonly string[], exclude: readonly string[] = []): string[] {
+  const seen = new Set(exclude.map(termMatchKey));
+  return cleanNames(names).filter((name) => {
+    const key = termMatchKey(name);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * Renames a term. The old name stays as another spelling, so postings and
+ * profile entries written the old way still match; the user can delete it.
+ * A change of capitals only is just a rename.
+ */
+export async function renameTerm(entryId: string, newName: string): Promise<void> {
+  const [name] = cleanNames([newName]);
+  if (!name) throw new Error('Enter a name.');
+  const entry = await entryOrThrow(entryId);
+  if (name === entry.canonicalName) return;
+  await assertNamesFree([name], entryId);
+  const aliases = distinctNames([entry.canonicalName, ...entry.aliases], [name]);
+  await db.taxonomyEntries.update(entryId, { canonicalName: name, aliases, userEdited: true });
+}
+
+/** Replaces a term's other spellings. */
+export async function setTermAliases(entryId: string, aliases: readonly string[]): Promise<void> {
+  const entry = await entryOrThrow(entryId);
+  const cleaned = distinctNames(aliases, [entry.canonicalName]);
+  await assertNamesFree(cleaned, entryId);
+  await db.taxonomyEntries.update(entryId, { aliases: cleaned, userEdited: true });
+}
+
+/**
+ * Changes what kind of term it is, which decides whether it's scored at all
+ * (working-style terms aren't). Groups are per kind, so it leaves any group
+ * of another kind.
+ */
+export async function setTermCategory(entryId: string, category: TermCategory): Promise<void> {
+  const entry = await entryOrThrow(entryId);
+  if (entry.category === category) return;
+  const groups = await db.taxonomyGroups.bulkGet(entry.groupIds);
+  const groupIds = entry.groupIds.filter((_, index) => groups[index]?.category === category);
+  await db.taxonomyEntries.update(entryId, { category, groupIds, userEdited: true });
+}
+
+/**
+ * Takes a term out of the vocabulary, whatever its source: it stops
+ * matching (becoming a candidate again, still counted), leaves its groups
+ * and links, and goes on the never-learn list so it isn't simply re-learned
+ * or re-seeded. A learned or user group left with one member goes too.
+ */
+export async function removeTerm(entryId: string): Promise<void> {
+  const entry = await entryOrThrow(entryId);
   await db.transaction('rw', db.taxonomyEntries, db.taxonomyGroups, async () => {
     for (const groupId of entry.groupIds) {
       const group = await db.taxonomyGroups.get(groupId);
-      if (group?.source !== 'llm') continue;
+      if (!group || group.source === 'curated') continue;
       const remaining = (await membersOf(groupId)).filter((member) => member.id !== entryId);
       if (remaining.length < 2) {
         for (const member of remaining) await db.taxonomyEntries.update(member.id, { groupIds: member.groupIds.filter((id) => id !== groupId) });
         await db.taxonomyGroups.delete(groupId);
       }
     }
-    await db.taxonomyEntries.update(entryId, { status: 'candidate', groupIds: [], satisfiesIds: [], promotedAt: undefined });
+    // Links pointing at it ("SageMaker counts as AWS") would point at nothing scored.
+    await db.taxonomyEntries
+      .filter((other) => other.satisfiesIds.includes(entryId))
+      .modify((other: TaxonomyEntry) => {
+        other.satisfiesIds = other.satisfiesIds.filter((id) => id !== entryId);
+      });
+    await db.taxonomyEntries.update(entryId, { status: 'candidate', groupIds: [], satisfiesIds: [], promotedAt: undefined, userEdited: true });
   });
   await addToNeverPromote([entry.canonicalName]);
+}
+
+/** The old name for removing a learned term. */
+export const unlearnTerm = removeTerm;
+
+/**
+ * Puts a removed term, or a candidate seen in postings, into the
+ * vocabulary. A term with no kind yet (one the full read found) needs one.
+ */
+export async function restoreTerm(entryId: string, category?: TermCategory): Promise<void> {
+  const entry = await entryOrThrow(entryId);
+  const kind = category ?? entry.category;
+  if (!kind) throw new Error(`Choose what kind of term “${entry.canonicalName}” is first.`);
+  await assertNamesFree([entry.canonicalName, ...entry.aliases], entryId);
+  await db.taxonomyEntries.update(entryId, { status: 'active', category: kind, promotedAt: entry.promotedAt ?? Date.now(), userEdited: true });
+  for (const name of [entry.canonicalName, ...entry.aliases]) await removeFromNeverPromote(name);
 }
 
 export const getNeverPromote = () => neverPromote.getValue();
