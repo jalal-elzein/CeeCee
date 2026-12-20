@@ -32,7 +32,7 @@ import {
 import { renderBoard } from './board-view';
 import { createFiltersPanel } from './filters-panel';
 import { renderJobEditor } from './job-editor';
-import { element } from '@/lib/ui/dom';
+import { element, setMarkup } from '@/lib/ui/dom';
 import { renderJobDetails } from '@/lib/ui/job-details';
 import { factPills } from '@/lib/ui/job-card';
 import { percent, scoreTone, verdictText } from '@/lib/ui/score-panel';
@@ -47,7 +47,7 @@ applyStoredTheme();
 // collections). Everything here is local and re-reads the database on every
 // change, so it never drifts from what the popup or Settings wrote.
 
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
+setMarkup(document.querySelector<HTMLDivElement>('#app')!, `
   <main class="jobs">
     <header class="app-header page-header">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true">C</span>CeeCee <span class="brand-page">Your jobs</span></h1>
@@ -101,7 +101,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     <ul id="job-list" class="job-list"></ul>
     <div id="job-board" class="board-wrap" hidden></div>
   </main>
-`;
+`);
 
 const pageEl = document.querySelector<HTMLElement>('main.jobs')!;
 document.querySelector<HTMLElement>('.header-links')!.append(themeToggle());

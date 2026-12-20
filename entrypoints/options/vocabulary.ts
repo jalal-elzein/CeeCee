@@ -14,6 +14,7 @@ import {
   removeFromNeverPromote,
 } from '@/lib/taxonomy/vocabulary';
 import { mountTermManager } from './term-manager';
+import { setMarkup } from '@/lib/ui/dom';
 
 /**
  * The vocabulary and the user's say over it (design doc, "Groups are
@@ -46,7 +47,7 @@ function button(label: string, onClick: () => Promise<void>, ariaLabel?: string)
 }
 
 export async function mountVocabulary(container: HTMLElement): Promise<void> {
-  container.innerHTML = `
+  setMarkup(container, `
     <h2 id="vocabulary-heading">Vocabulary</h2>
     <p class="hint">
       Terms CeeCee learns from the postings you extract. A term that turns up in ${PROMOTION_THRESHOLD} saved postings is
@@ -90,7 +91,7 @@ export async function mountVocabulary(container: HTMLElement): Promise<void> {
       <button type="submit" class="small-button">Add</button>
     </form>
     <p id="vocabulary-status" class="status" role="status"></p>
-  `;
+  `);
 
   const addForm = container.querySelector<HTMLFormElement>('#vocabulary-add-form')!;
   const addName = container.querySelector<HTMLInputElement>('#vocabulary-add-name')!;

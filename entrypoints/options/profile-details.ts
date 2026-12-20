@@ -9,6 +9,7 @@ import {
 import { rescoreAllJobsInBackground } from '@/lib/scoring/store';
 import { loadActiveEntries } from '@/lib/taxonomy/profile-terms';
 import { createTermListField, type TermListField } from './term-list-field';
+import { setMarkup } from '@/lib/ui/dom';
 
 type ListField = keyof typeof LIST_FIELD_CATEGORIES;
 
@@ -66,7 +67,7 @@ const LIST_FIELDS: Record<ListField, { label: string; hint: string; placeholder:
  * matching requirement unevaluable, never failed.
  */
 export async function mountProfileDetails(container: HTMLElement): Promise<void> {
-  container.innerHTML = `
+  setMarkup(container, `
     <h2 id="profile-heading">User profile</h2>
     <p class="hint">
       Everything here is optional. If a job asks for something you've left blank, CeeCee tells you it
@@ -121,7 +122,7 @@ export async function mountProfileDetails(container: HTMLElement): Promise<void>
 
     <button id="profile-save" type="button" class="primary" disabled>Save profile</button>
     <p id="profile-status" class="status" role="status"></p>
-  `;
+  `);
 
   const educationSelect = container.querySelector<HTMLSelectElement>('#profile-education-level')!;
   const yearsInput = container.querySelector<HTMLInputElement>('#profile-years-of-experience')!;

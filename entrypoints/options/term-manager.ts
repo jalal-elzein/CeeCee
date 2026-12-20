@@ -1,5 +1,6 @@
 import type { TermCategory } from '@/lib/db';
 import { listAllTerms, removeTerm, renameTerm, restoreTerm, setTermAliases, setTermCategory, type TermState, type TermView } from '@/lib/taxonomy/vocabulary';
+import { setMarkup } from '@/lib/ui/dom';
 
 /**
  * Every term CeeCee knows, whatever its source, with the user's full say
@@ -65,7 +66,7 @@ export interface TermManager {
  * re-matches saved jobs and redraws the rest of the vocabulary section.
  */
 export function mountTermManager(container: HTMLElement, onChanged: (message: string) => Promise<void>): TermManager {
-  container.innerHTML = `
+  setMarkup(container, `
     <div class="term-filters">
       <label class="visually-hidden" for="term-search">Search terms</label>
       <input id="term-search" type="search" autocomplete="off" placeholder="Search terms and spellings" />
@@ -86,7 +87,7 @@ export function mountTermManager(container: HTMLElement, onChanged: (message: st
     <p id="term-count" class="hint"></p>
     <ul id="term-list" class="vocabulary-list term-list"></ul>
     <button type="button" id="term-more" class="small-button" hidden>Show more</button>
-  `;
+  `);
 
   const search = container.querySelector<HTMLInputElement>('#term-search')!;
   const kind = container.querySelector<HTMLSelectElement>('#term-kind')!;

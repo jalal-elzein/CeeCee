@@ -4,6 +4,7 @@ import type { OnetSeed } from '@/lib/onet/types';
 import { getUserProfile, MAX_TARGET_JOBS, saveTargetJobs } from '@/lib/profile';
 import { refreshAllJobsInBackground } from '@/lib/jobs/layers';
 import { findJobTitleMatches, jobTitleKey, type JobTitleMatch } from '@/lib/taxonomy/title-matching';
+import { setMarkup } from '@/lib/ui/dom';
 
 const MIN_QUERY_LENGTH = 2;
 const MAX_RESULTS = 8;
@@ -36,7 +37,7 @@ function describeOccupations(title: string, occupations: TargetJobOccupation[]):
  * own slot.
  */
 export async function mountTargetJobs(container: HTMLElement): Promise<void> {
-  container.innerHTML = `
+  setMarkup(container, `
     <h2 id="target-jobs-heading">Target jobs</h2>
     <p class="hint">
       Pick up to ${MAX_TARGET_JOBS} jobs you're applying for. Saving adds the software those
@@ -65,7 +66,7 @@ export async function mountTargetJobs(container: HTMLElement): Promise<void> {
 
     <button id="target-jobs-save" type="button" class="primary">Save target jobs</button>
     <p id="target-jobs-status" class="status" role="status"></p>
-  `;
+  `);
 
   const searchInput = container.querySelector<HTMLInputElement>('#target-job-search')!;
   const resultsList = container.querySelector<HTMLUListElement>('#target-job-results')!;

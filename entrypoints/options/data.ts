@@ -7,6 +7,7 @@ import {
   summarizeBackup,
   type CeeCeeBackup,
 } from '@/lib/data/backup';
+import { setMarkup } from '@/lib/ui/dom';
 
 /**
  * Backups of everything CeeCee stores (design doc, Phase 2: "DB export").
@@ -43,7 +44,7 @@ function describe(backup: CeeCeeBackup): string {
 }
 
 export function mountDataSection(container: HTMLElement): void {
-  container.innerHTML = `
+  setMarkup(container, `
     <h2 id="data-heading">Your data</h2>
     <p class="hint">
       Everything CeeCee stores lives in this browser only. A backup file keeps a copy elsewhere, or moves your
@@ -67,7 +68,7 @@ export function mountDataSection(container: HTMLElement): void {
       </div>
     </div>
     <p id="data-status" class="status" role="status"></p>
-  `;
+  `);
 
   const exportButton = container.querySelector<HTMLButtonElement>('#export-backup')!;
   const fileInput = container.querySelector<HTMLInputElement>('#import-backup')!;

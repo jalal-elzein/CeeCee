@@ -2,7 +2,7 @@ import { storage } from '#imports';
 import type { AnswerRequest, AnswerResponse } from '@/entrypoints/background';
 import type { JobRecordDraft } from '@/lib/extraction/pipeline';
 import { measure, type LengthLimit, type LengthUnit } from '@/lib/providers/answer-writing';
-import { element } from '@/lib/ui/dom';
+import { element, setMarkup } from '@/lib/ui/dom';
 
 /**
  * "Ask about this job": a request box for anything an application asks
@@ -39,7 +39,7 @@ export interface AskPanel {
 }
 
 export function mountAskPanel(container: HTMLElement): AskPanel {
-  container.innerHTML = `
+  setMarkup(container, `
     <form class="ask-panel" novalidate>
       <h2 class="ask-heading">Ask about this job</h2>
       <div class="ask-presets pills" role="group" aria-label="Common requests"></div>
@@ -73,7 +73,7 @@ export function mountAskPanel(container: HTMLElement): AskPanel {
         </div>
       </div>
     </form>
-  `;
+  `);
 
   const form = container.querySelector<HTMLFormElement>('form')!;
   const presets = container.querySelector<HTMLDivElement>('.ask-presets')!;

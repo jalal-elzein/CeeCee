@@ -6,6 +6,7 @@ import { mountTargetJobs } from './target-jobs';
 import { mountDataSection } from './data';
 import { mountVocabulary } from './vocabulary';
 import { applyStoredTheme, themeToggle } from '@/lib/ui/theme';
+import { setMarkup } from '@/lib/ui/dom';
 import '@/lib/ui/theme.css';
 import './style.css';
 
@@ -14,7 +15,7 @@ applyStoredTheme();
 // Settings: the user profile on the left; target jobs (which seed the
 // taxonomy), the LLM settings (design doc, MVP feature scope), the
 // vocabulary and backups on the right. Each section saves on its own.
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
+setMarkup(document.querySelector<HTMLDivElement>('#app')!, `
   <main class="settings">
     <header class="app-header page-header">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true">C</span>CeeCee <span class="brand-page">Settings</span></h1>
@@ -71,7 +72,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       </p>
     </footer>
   </main>
-`;
+`);
 
 document.querySelector<HTMLElement>('.header-links')!.append(themeToggle());
 document.querySelector<HTMLAnchorElement>('#open-jobs')!.addEventListener('click', (event) => {

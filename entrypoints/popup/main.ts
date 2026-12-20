@@ -4,6 +4,7 @@ import { renderJobCard } from '@/lib/ui/job-card';
 import { applyStoredTheme, themeToggle } from '@/lib/ui/theme';
 import { renderTrackingBar } from '@/lib/ui/tracking-bar';
 import { mountAskPanel } from './ask-panel';
+import { setMarkup } from '@/lib/ui/dom';
 import '@/lib/ui/theme.css';
 import './style.css';
 
@@ -14,7 +15,7 @@ applyStoredTheme();
 // opening, without extracting again. Extraction is always user-triggered:
 // these buttons are the only way in (design doc, "Decision — extraction is
 // always manually triggered").
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
+setMarkup(document.querySelector<HTMLDivElement>('#app')!, `
   <div class="app">
     <header class="app-header">
       <div class="brand"><span class="brand-mark" aria-hidden="true">C</span>CeeCee</div>
@@ -45,7 +46,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <div id="ask-section"></div>
     </section>
   </div>
-`;
+`);
 
 const headerLinks = document.querySelector<HTMLElement>('.header-links')!;
 headerLinks.append(themeToggle());

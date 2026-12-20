@@ -1,4 +1,25 @@
 import { defineConfig } from 'wxt';
+import type { Plugin } from 'vite';
+
+/**
+ * Zod probes whether it may compile validators to code by calling
+ * `Function("")`. Extension pages forbid that (their CSP blocks eval), so the
+ * probe always fails and zod validates without it. AMO's validator still
+ * flags the call, so the build replaces the probe with its known answer.
+ * Fails the build if a zod upgrade changes the probe, rather than quietly
+ * shipping it again.
+ */
+function zodWithoutEvalProbe(): Plugin {
+  const probe = /try\s*\{\s*const F = Function;\s*new F\(""\);\s*return true;\s*\}\s*catch\s*\(_\)\s*\{\s*return false;\s*\}/;
+  return {
+    name: 'ceecee:zod-without-eval-probe',
+    transform(code, id) {
+      if (!/[\\/]zod[\\/]v4[\\/]core[\\/]util\.js$/.test(id.replace(/\?.*$/, ''))) return;
+      if (!probe.test(code)) this.error("zod's eval probe changed; update zodWithoutEvalProbe in wxt.config.ts");
+      return { code: code.replace(probe, 'return false;'), map: null };
+    },
+  };
+}
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
@@ -40,9 +61,13 @@ export default defineConfig({
           // roles, none of the identifying categories.
           data_collection_permissions: { required: ['websiteContent'] },
         },
+        // Firefox for Android only gained data_collection_permissions in
+        // 142, so the desktop minimum above is too low for it.
+        gecko_android: { strict_min_version: '142.0' },
       },
     }),
   }),
+  vite: () => ({ plugins: [zodWithoutEvalProbe()] }),
   zip: {
     // The Firefox sources ZIP doesn't read .gitignore, so anything kept out
     // of git for a reason must be kept out of it here too:
